@@ -2,7 +2,7 @@
 
 **Date Executed:** 2026-11-28  
 **Repository & Branch:** `Abhiram-C-Divakaran/Sakura-AI` — `hardening/outbox-pgvector-staging-readiness`  
-**Verified Commit & CI:** `03e213db5532d9c59cae6548af80f512555a97fc` — GitHub Actions Run [`46167864598`](https://github.com/Abhiram-C-Divakaran/Sakura-AI/actions/runs/46167864598) (**4/4 PASSED**)  
+**Verified Commit & CI:** `9d89370c9e6b9f06fa8651df14e14bbd33f7ee53` — GitHub Actions Run [`46173060230`](https://github.com/Abhiram-C-Divakaran/Sakura-AI/actions/runs/46173060230) (**4/4 PASSED**)  
 **Local Live Stack:** FastAPI (`http://127.0.0.1:8000`, SQLite migrated to `j9f7a263b56c`, live `GROQ_API_KEY`) + Next.js 14 (`http://127.0.0.1:3000`) + Playwright Chromium (`1440×900` desktop & `390×844` mobile)
 
 ---
@@ -15,7 +15,7 @@
 | **Live Playwright Chromium UX & Mobile Audit** | 19 | 18 | 0* | 0 | 0 | *1 dev-mode Next.js `Abort fetching component` router warning during rapid script navigation (`UX-10`), `0` uncaught pageerrors, `0` mobile overflow |
 | **Local Demo Pre-Flight Health Script** | 9 | 9 | 0 | 0 | 0 | `python docs/demo_assets/preflight_check.py` -> `READY FOR DEMO` |
 | **Local Automated Unit & Frontend Suites** | 256 | 256 | 0 | 18 | 0 | 253 backend unit tests + `tsc`, `next lint`, `next build`; 18 PG15/Docker tests gated locally -> all 18 pass in CI |
-| **GitHub Actions CI (Run `46167864598`)** | 4 jobs | 4 | 0 | 0 | 0 | Real PG15 `pgvector` (0 skips), backup/restore, real Docker Sandbox E2E (`0` orphans), unmocked Playwright E2E |
+| **GitHub Actions CI (Run `46173060230`)** | 4 jobs | 4 | 0 | 0 | 0 | Real PG15 `pgvector` (0 skips), backup/restore, real Docker Sandbox E2E (`0` orphans), unmocked Playwright E2E |
 | **External Staging & Intentionally Unimplemented Scope** | 5 | 0 | 0 | 3 | 2 | Staging host/TLS/S3/SMTP (`BLOCKED`); non-GitHub connectors (`501`) & pixel-mask image inpainting (`NOT IMPLEMENTED`) |
 
 ---
@@ -62,7 +62,7 @@
 | **UAT-C06** | Knowledge-base indexing trigger | Uploaded MD doc | `POST /api/v1/library/files/{id}/index` | `HTTP 200`/`202` indexing queued | `HTTP 200` (`indexing_started`) | `ENV-LOCAL-LIVE` | Live UAT v2 | **PASS** |
 | **UAT-C07** | Async outbox delete (`HTTP 202`) | Uploaded MD doc | `DELETE /api/v1/library/files/{id}` | `HTTP 202`, `deletion_status="DELETING"` | `HTTP 202`, `status=DELETING` | `ENV-LOCAL-LIVE` | Live UAT v2 + CI PG15 outbox | **PASS** |
 | **UAT-C08** | Document parsing & Okapi BM25 canary retrieval | `sample_knowledge_base.md` | Parse + chunk (`DocumentParser`) + score (`BM25Scorer`) for `"Quantum Orchid port 7741 Sapphire-7 cooling"` | Top chunk contains `7741` & `Sapphire-7` | `3` chunks, top BM25 score `3.609`, `HAS_7741=True`, `HAS_SAPPHIRE=True` | `ENV-LOCAL-UNIT` | Live verification | **PASS** |
-| **UAT-C09** | Native PostgreSQL `pgvector(1536)` + Hybrid RRF | PG15 + `pgvector` container | Run `test_postgres_pgvector_and_concurrency.py` | 1536-d cosine retrieval + BM25 + RRF pass with `0` skips | Passed with `0` skips in CI Run `46167864598` | `ENV-CI-LINUX` | CI Job `141049333804` | **PASS (CI)** |
+| **UAT-C09** | Native PostgreSQL `pgvector(1536)` + Hybrid RRF | PG15 + `pgvector` container | Run `test_postgres_pgvector_and_concurrency.py` | 1536-d cosine retrieval + BM25 + RRF pass with `0` skips | Passed with `0` skips in CI Run `46173060230` | `ENV-CI-LINUX` | CI Job `141065570802` | **PASS (CI)** |
 | **UAT-G01** | Rename library file (`PATCH`) | Uploaded MD doc | `PATCH /api/v1/library/files/{id}` with `{"name": "horizon_runbook_renamed.md"}` | `HTTP 200` with updated name | `HTTP 200`, name updated | `ENV-LOCAL-LIVE` | Live UAT v2 | **PASS** |
 | **UAT-G02** | Persistence across full backend restart | Running uvicorn | Create conversation + upload `PERSIST_CANARY_8821` -> kill & restart uvicorn -> re-login & fetch both | Both conversation & file bytes survive restart | `conv_ok=True`, `file_ok=True`, `cleanup=200` | `ENV-LOCAL-LIVE` | Live restart probe | **PASS** |
 
@@ -74,7 +74,7 @@
 | **UAT-D03** | Image job status polling | Created job | `GET /api/v1/images/jobs/{id}` | `HTTP 200` job metadata | `HTTP 200` | `ENV-LOCAL-LIVE` | Live UAT v2 | **PASS** |
 | **UAT-D04** | Invalid audio extension blocked | Authenticated User A | Upload `bad.exe` to `/api/v1/audio/transcribe` | `HTTP 400` rejected | `HTTP 400` | `ENV-LOCAL-LIVE` | Live UAT v2 | **PASS** |
 | **UAT-D05** | Live Whisper transcription | `OPENAI_API_KEY` unset locally | Upload valid `.wav` to `/api/v1/audio/transcribe` | Requires `OPENAI_API_KEY`; clean `503` when unset | `HTTP 503` (`"audio processing models are not configured"`) | `ENV-LOCAL-LIVE` | Live UAT v2 | **BLOCKED (No OpenAI Key)** |
-| **UAT-D06** | Image variation fingerprint conflict (`409`) | PG15 + variation batch | Reuse `idempotency_key` with modified payload | `HTTP 409 Conflict` | Verified in CI PG15 `46167864598` | `ENV-CI-LINUX` | CI Job `141049333804` | **PASS (CI)** |
+| **UAT-D06** | Image variation fingerprint conflict (`409`) | PG15 + variation batch | Reuse `idempotency_key` with modified payload | `HTTP 409 Conflict` | Verified in CI PG15 `46173060230` | `ENV-CI-LINUX` | CI Job `141065570802` | **PASS (CI)** |
 | **UAT-D07** | Pixel-mask inpainting / true super-resolution | N/A | Inspect `/api/v1/capabilities` | Truthfully reports unsupported | `image_conditioned_edit: false`, `true_upscale: false` | `ENV-LOCAL-LIVE` | `/api/v1/capabilities` | **NOT IMPLEMENTED** |
 
 ### E & F. Sakura Coding Engine, Docker Sandbox, Workers & Scheduler
@@ -86,11 +86,11 @@
 | **UAT-E04** | Workspace path traversal blocked | Owned workspace | `read_file` with `path="../../.env"` | Blocked by `WorkspaceSecurity` | Blocked (`"Path traversal detected"`) | `ENV-LOCAL-LIVE` | Live UAT v2 | **PASS** |
 | **UAT-E05** | Submit durable coding job | Owned workspace | `POST /coding/workspaces/{id}/tasks` (`title`, `objective`) | `HTTP 200`, `status="QUEUED"`, `taskId` | `HTTP 200`, `status=QUEUED`, `taskId` returned | `ENV-LOCAL-LIVE` | Live E05/E06 check | **PASS** |
 | **UAT-E06** | Coding events replay & cancellation | Queued coding task | `GET /tasks/{taskId}/events?after_sequence=0` -> `POST /cancel` -> `GET /tasks/{taskId}` | `events=200`, `cancel=200`, `status=CANCELLED` | `events=200`, `cancel=200`, `status=CANCELLED` | `ENV-LOCAL-LIVE` | Live E05/E06 check | **PASS** |
-| **UAT-E07** | Real Remote Docker Sandbox E2E & `0` Orphans | Docker Engine + PG15 + Redis + `sandbox-executor` + `coding-worker` | Full lifecycle: Coding API -> Worker -> Remote Executor -> Non-root `UID 1001` Container (`--network none`, HMAC capability) -> Cleanup | All assertions pass (`0` skips); `0` orphaned `sakura-exec-*` containers | Passed in CI Run `46167864598` (`Docker Sandbox E2E` & `Full-Stack E2E`); blocked on local Windows host because Docker Desktop daemon is stopped | `ENV-CI-LINUX` | CI Jobs `141049333807` & `141049333580` | **PASS (CI) / BLOCKED Locally** |
+| **UAT-E07** | Real Remote Docker Sandbox E2E & `0` Orphans | Docker Engine + PG15 + Redis + `sandbox-executor` + `coding-worker` | Full lifecycle: Coding API -> Worker -> Remote Executor -> Non-root `UID 1001` Container (`--network none`, HMAC capability) -> Cleanup | All assertions pass (`0` skips); `0` orphaned `sakura-exec-*` containers | Passed in CI Run `46173060230` (`Docker Sandbox E2E` & `Full-Stack E2E`); blocked on local Windows host because Docker Desktop daemon is stopped | `ENV-CI-LINUX` | CI Jobs `141065570531` & `141065570792` | **PASS (CI) / BLOCKED Locally** |
 | **UAT-F01** | Allowed background task creation | Authenticated User A | `POST /api/v1/tasks` (`type="web_research"`) | `HTTP 200` | `HTTP 200` | `ENV-LOCAL-LIVE` | Live UAT v2 | **PASS** |
 | **UAT-F02** | Forged internal task rejected | Authenticated User A | `POST /api/v1/tasks` (`type="storage_delete"`) | `HTTP 400` | `HTTP 400` | `ENV-LOCAL-LIVE` | Live UAT v2 | **PASS** |
 | **UAT-F03** | Scheduled task CRUD + IANA timezone + runs | Authenticated User A | `POST /scheduled` (`0 9 * * *`, `Asia/Kolkata`) -> `PUT` -> `GET /runs` -> `DELETE` | All `HTTP 200` | `create=200`, `put=200`, `runs=200`, `del=200` | `ENV-LOCAL-LIVE` | Live UAT v2 | **PASS** |
-| **UAT-F04** | Multi-worker PG15 `SKIP LOCKED`, lease fencing & scheduler dedup | Real PostgreSQL 15 | Concurrency & lease-expiry regression tests | Zero double claims; stale workers fenced out | Passed (`0` skips) in CI Run `46167864598` | `ENV-CI-LINUX` | CI Job `141049333804` | **PASS (CI)** |
+| **UAT-F04** | Multi-worker PG15 `SKIP LOCKED`, lease fencing & scheduler dedup | Real PostgreSQL 15 | Concurrency & lease-expiry regression tests | Zero double claims; stale workers fenced out | Passed (`0` skips) in CI Run `46173060230` | `ENV-CI-LINUX` | CI Job `141065570802` | **PASS (CI)** |
 
 ### H & UX. Security, Browser UX & Responsive Audit
 | Test ID | Feature / Workflow | Preconditions | Test Procedure | Expected Outcome | Actual Observed Outcome | Environment | Evidence | Result |

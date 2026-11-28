@@ -639,7 +639,7 @@ def build_deck():
     stats = [
         ("253 Passed", "Local Backend Tests\n(18 PG/Docker gated, 0 fail)", BLUE, BLUE_SOFT),
         ("37 / 37 Passed", "Live Local Full-Stack\nAPI & UI User Journeys", TEAL, TEAL_SOFT),
-        ("4 / 4 CI Jobs", "GitHub Actions Run\n(46167864598 on 03e213d)", GREEN, GREEN_SOFT),
+        ("4 / 4 CI Jobs", "GitHub Actions Run\n(46173060230 on 9d89370)", GREEN, GREEN_SOFT),
         ("0 Orphans", "Verified Sandbox Child\nContainers Post-Run", SAKURA, SAKURA_SOFT),
     ]
     for i, (num, lbl, col, bgc) in enumerate(stats):

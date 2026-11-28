@@ -2,7 +2,7 @@
 
 **Repository:** `https://github.com/Abhiram-C-Divakaran/Sakura-AI`  
 **Branch:** `hardening/outbox-pgvector-staging-readiness`  
-**Target Release Candidate:** PR `#1` (`03e213d` + Phase 3 UAT evidence)
+**Target Release Candidate:** PR `#1` (`9d89370` + Phase 3 UAT evidence)
 
 ---
 
@@ -27,7 +27,7 @@ This plan defines structured end-to-end User Acceptance Tests across all eight f
 | --- | --- | --- |
 | **ENV-LOCAL-LIVE** | Windows host running FastAPI (`:8000`, SQLite migrated to `j9f7a263b56c`, live `GROQ_API_KEY`), Next.js 14 (`:3000`), and Playwright Chromium (desktop `1440×900` + mobile `390×844`). Redis, Docker Desktop, SMTP, and OpenAI keys not active locally. | Live full-stack browser UX, real Groq SSE streaming, PyJWT auth, live WebSocket tickets, library/RAG parsing & BM25 retrieval, coding workspace tools, scheduled CRUD, and multi-tenant API isolation. |
 | **ENV-LOCAL-UNIT** | Isolated temporary SQLite DB (`unittest discover`), `tsc --noEmit`, `next lint`, `next build`. | 253 active backend unit/security regression tests + clean frontend static compilation and bundle build. |
-| **ENV-CI-LINUX** | GitHub Actions Ubuntu Linux (Run `46167864598` on `03e213d`): Real PostgreSQL 15 (`pgvector/pgvector:pg15`), Redis 7, remote Docker `sandbox-executor`, 3 separate durable workers, FastAPI API, Next.js frontend, official `postgres:15` backup/restore, and unmocked Playwright Chromium. | Real PostgreSQL `pgvector(1536)` retrieval, `FOR UPDATE SKIP LOCKED` concurrency, outbox lease fencing, backup/restore tamper checks, real non-root Docker sandbox isolation (`0` orphans), and unmocked production-topology browser E2E. |
+| **ENV-CI-LINUX** | GitHub Actions Ubuntu Linux (Run `46173060230` on `9d89370`): Real PostgreSQL 15 (`pgvector/pgvector:pg15`), Redis 7, remote Docker `sandbox-executor`, 3 separate durable workers, FastAPI API, Next.js frontend, official `postgres:15` backup/restore, and unmocked Playwright Chromium. | Real PostgreSQL `pgvector(1536)` retrieval, `FOR UPDATE SKIP LOCKED` concurrency, outbox lease fencing, backup/restore tamper checks, real non-root Docker sandbox isolation (`0` orphans), and unmocked production-topology browser E2E. |
 | **ENV-STAGING** | External cloud/VM staging host with TLS, managed PG15/Redis/S3/SMTP. | **Not yet provisioned** — explicitly marked `BLOCKED` where required. |
 
 ---

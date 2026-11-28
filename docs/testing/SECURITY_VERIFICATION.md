@@ -1,6 +1,6 @@
 # Sakura AI — Security & Abuse Protection Verification Report
 
-Every control below is verified against actual implementation files, automated regression tests, live Phase 3 UAT against `http://127.0.0.1:8000` & `http://127.0.0.1:3000`, and GitHub Actions CI Run [`46167864598`](https://github.com/Abhiram-C-Divakaran/Sakura-AI/actions/runs/46167864598) on commit `03e213d`.
+Every control below is verified against actual implementation files, automated regression tests, live Phase 3 UAT against `http://127.0.0.1:8000` & `http://127.0.0.1:3000`, and GitHub Actions CI Run [`46173060230`](https://github.com/Abhiram-C-Divakaran/Sakura-AI/actions/runs/46173060230) on commit `9d89370`.
 
 ---
 
@@ -22,7 +22,7 @@ Every control below is verified against actual implementation files, automated r
 | **SEC-12** | Fail-closed Redis rate limiting & CIDR proxy parsing | In production, Redis outage on auth rate limits returns `HTTP 503`; `X-Forwarded-For` trusts only `TRUSTED_PROXY_CIDRS` | Verified in `test_fail_closed_security_regression.py` (`22/22` tests pass in local & CI) | Local Unit + CI | **PASS** |
 | **SEC-13** | Production startup secret guards & zero leakage | Production startup refuses weak/default/reused secrets; `/readiness` never exposes secrets | `UAT-H03`: `/readiness` clean (`j9f7a263b56c`, zero secret strings); `validate_env.py` & `test_auth_security.py` pass | Local Live + CI | **PASS** |
 | **SEC-14** | Next.js `/_next/image` mitigation | Unused Next.js image optimizer disabled via `images: { unoptimized: true }` | `UAT-H02`: `GET /_next/image?url=/favicon.ico&w=64&q=75` -> `HTTP 404` | Local Live + CI | **PASS** |
-| **SEC-15** | Docker sandbox non-root, network & secret isolation | Separate `sandbox-executor` (`:9000`); child runs `UID 1001`, `--network none`, `--cap-drop ALL`, `2 CPU/512 MB/64 PIDs`, allowlisted env, single-use HMAC capability, `0` orphans | CI Run `46167864598` (`Docker Sandbox E2E Integration` & `Full-Stack Integration Tests` both `success`, `0` orphaned containers) | CI Ubuntu Linux (Local Docker stopped -> `BLOCKED` locally) | **PASS (CI)** |
+| **SEC-15** | Docker sandbox non-root, network & secret isolation | Separate `sandbox-executor` (`:9000`); child runs `UID 1001`, `--network none`, `--cap-drop ALL`, `2 CPU/512 MB/64 PIDs`, allowlisted env, single-use HMAC capability, `0` orphans | CI Run `46173060230` (`Docker Sandbox E2E Integration` & `Full-Stack Integration Tests` both `success`, `0` orphaned containers) | CI Ubuntu Linux (Local Docker stopped -> `BLOCKED` locally) | **PASS (CI)** |
 | **SEC-16** | Account deletion & credential invalidation | `DELETE /api/v1/auth/me` requires password + `"DELETE"`, purges user, invalidates future login, preserves `account_audit_events` | `UAT-A11-A/B`: `DELETE` -> `200`, subsequent login -> `400`; `test_postgres_pgvector_and_concurrency.py` verifies audit row | Local Live + CI | **PASS** |
 
 ---
