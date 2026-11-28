@@ -1,168 +1,177 @@
 # Sakura AI
 
-**A Full-Stack Multi-Agent AI Workspace featuring Hybrid Semantic RAG (`pgvector` + Okapi BM25), Durable Multi-Worker Orchestration, Multimodal Library & Image Generation, and an Isolated Remote Docker Coding Engine.**
+[![CI Pipeline](https://github.com/Abhiram-C-Divakaran/Sakura-AI/actions/workflows/ci.yml/badge.svg?branch=hardening%2Foutbox-pgvector-staging-readiness)](https://github.com/Abhiram-C-Divakaran/Sakura-AI/actions/runs/46173060230)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-Async_API-009688?logo=fastapi&logoColor=white)
+![Next.js 14](https://img.shields.io/badge/Next.js-14_(TypeScript)-000000?logo=next.js&logoColor=white)
+![PostgreSQL 15 + pgvector](https://img.shields.io/badge/PostgreSQL_15-pgvector(1536)-4169E1?logo=postgresql&logoColor=white)
+![Redis 7](https://img.shields.io/badge/Redis_7-AOF_%2B_PubSub-DC382D?logo=redis&logoColor=white)
+![Docker Sandbox](https://img.shields.io/badge/Sandbox-Non--Root_Docker-2496ED?logo=docker&logoColor=white)
 
-Sakura AI is a production-oriented full-stack AI platform built with **FastAPI (Python 3.11+)**, **Next.js 14 (React 18 / TypeScript)**, **PostgreSQL 15 + `pgvector` (`vector(1536)`)**, **Redis 7**, and an **isolated remote Docker sandbox executor**. Designed for both **academic evaluation** and **production systems engineering**, it goes well beyond a single chat wrapper by implementing 32 normalized relational tables, 11 sequential Alembic migrations, database-authoritative background workers with lease fencing, strict multi-tenant authorization, asynchronous S3-compatible object deletion, idempotent image generation with daily quotas, and non-root container execution for autonomous repository coding.
+**A full-stack, multi-tenant AI workspace engineered with Hybrid Semantic + Lexical RAG (`pgvector` + Okapi BM25), lease-fenced durable worker queues, asynchronous S3 outbox cleanup, and an isolated non-root Docker coding sandbox.**
 
 ---
 
-## Documentation & Academic Deliverables
+## Project Introduction
 
-| Deliverable | Audience | Contents |
+### What Sakura AI Is & What Problem It Solves
+Most open-source AI assistants stop at wrapping a single chat completion API: background tasks live in volatile web-server memory, vector-only retrieval misses exact technical identifiers, authentication tokens leak into URL query parameters, and coding agents invoke `subprocess` directly on the application host.
+
+**Sakura AI** addresses these distributed-systems and security challenges in a unified full-stack platform built for **developers, researchers, students, and engineering teams** who need conversational reasoning, grounded document Q&A, multimodal asset generation, scheduled automation, and repository-level coding in one self-hostable workspace.
+
+### Major Technical Contributions
+1. **Database-Authoritative Multi-Worker Orchestration:** Four standalone background processes (`worker`, `image-worker`, `coding-worker`, and IANA timezone-aware `scheduler`) claim jobs from PostgreSQL via `FOR UPDATE SKIP LOCKED` and enforce conditional lease fencing (`execution_attempt_id` + `lease_expires_at > NOW()`) so paused workers can never overwrite reclaimed jobs.
+2. **Per-User Hybrid RAG (`pgvector` + Okapi BM25 + RRF):** Combines native PostgreSQL `vector(1536)` cosine distance (`<=>`) with Okapi BM25 (`k1=1.5`, `b=0.75`) via Reciprocal Rank Fusion, guarded by `index_generation` fencing and honest `NULL`-vector BM25 fallback when embedding keys are absent.
+3. **Defense-in-Depth Coding Sandbox:** Neither the FastAPI API nor the `coding-worker` mounts `/var/run/docker.sock`. All shell/test tools cross an authenticated HTTP boundary (`X-Sandbox-Token`) to a dedicated `sandbox-executor` service running ephemeral, non-root (`UID 1001:1001`) containers with `--network none` by default, `--cap-drop ALL`, CPU/RAM/PID limits, and Redis-enforced single-use HMAC capability tokens.
+4. **Crash-Safe Storage Outbox & Multi-Tenant Hygiene:** Asynchronous `HTTP 202` document deletion via `StorageDeletionOutbox` + killable subprocess runner (`storage_delete_runner.py`), `PyJWT` (`HS256`) header-only file downloads (`?token=` rejected `401`), single-use 60-second WebSocket tickets, CIDR-validated Redis rate limits, and atomic daily per-user quotas.
+
+---
+
+## Project Status (Transparent Assessment)
+
+> **Current Stage: `Release Candidate` (Automated CI & Live UAT Verified — Private Staging Pending)**
+> - **Verified:** **253 passing local backend unit/security tests**, **49/49 runnable live full-stack UAT workflows**, **18/18 Playwright Chromium desktop & mobile UX checks**, and **4/4 required Linux CI jobs** in Run #41 ([`46173060230`](https://github.com/Abhiram-C-Divakaran/Sakura-AI/actions/runs/46173060230) on `9d89370`).
+> - **Not Yet Deployed Publicly:** Production Docker Compose, Nginx TLS, env validation, and `pg_dump`/`pg_restore` scripts are built and CI-verified, but external cloud hosting (live TLS/DNS, managed PG15/Redis/S3, SMTP relay) has not yet been provisioned.
+
+---
+
+## Documentation Navigator
+
+| Section | Key Documents | Primary Audience |
 | --- | --- | --- |
-| [`docs/academic/PROJECT_REPORT.md`](docs/academic/PROJECT_REPORT.md) | College Evaluators & Faculty | Complete 12-chapter academic major-project report (Introduction, Existing vs Proposed, Requirements, Architecture, Stack, 14 Modules, 32-Table DB, Implementation, Security, Verified Testing, Limitations, Conclusion) |
-| [`docs/academic/`](docs/academic/) | Academic Submission | Standalone [`ABSTRACT.md`](docs/academic/ABSTRACT.md), [`PROBLEM_STATEMENT.md`](docs/academic/PROBLEM_STATEMENT.md), [`REQUIREMENTS_SPECIFICATION.md`](docs/academic/REQUIREMENTS_SPECIFICATION.md), [`MODULE_DOCUMENTATION.md`](docs/academic/MODULE_DOCUMENTATION.md), [`TESTING_DOCUMENTATION.md`](docs/academic/TESTING_DOCUMENTATION.md), [`LIMITATIONS_AND_FUTURE_SCOPE.md`](docs/academic/LIMITATIONS_AND_FUTURE_SCOPE.md) |
-| [`docs/architecture/`](docs/architecture/) | Architects & Faculty | All 9 verified Mermaid diagrams: [`SYSTEM_ARCHITECTURE.md`](docs/architecture/SYSTEM_ARCHITECTURE.md), [`API_WORKFLOW.md`](docs/architecture/API_WORKFLOW.md), [`AI_RAG_WORKFLOW.md`](docs/architecture/AI_RAG_WORKFLOW.md), [`DATABASE_ER_DIAGRAM.md`](docs/architecture/DATABASE_ER_DIAGRAM.md), [`CODING_SANDBOX_WORKFLOW.md`](docs/architecture/CODING_SANDBOX_WORKFLOW.md) |
-| [`presentation/`](presentation/) | College Viva & Presentation | Editable 19-slide source ([`SLIDES_SOURCE.md`](presentation/SLIDES_SOURCE.md), [`build_presentation.py`](presentation/build_presentation.py)) and final PowerPoint deck ([`Sakura_AI_Academic_Presentation.pptx`](presentation/Sakura_AI_Academic_Presentation.pptx)) |
-| [`docs/interview/`](docs/interview/) | Viva & Engineering Interviews | [`VIVA_QUESTIONS_AND_ANSWERS.md`](docs/interview/VIVA_QUESTIONS_AND_ANSWERS.md) (50 viva Q&As + 8 senior deep-dives), [`ARCHITECTURE_EXPLANATIONS.md`](docs/interview/ARCHITECTURE_EXPLANATIONS.md), [`TECHNICAL_INTERVIEW_PREP.md`](docs/interview/TECHNICAL_INTERVIEW_PREP.md) |
-| [`docs/DEMO_PLAYBOOK.md`](docs/DEMO_PLAYBOOK.md) | Live Demonstrations | Repeatable 5-minute & 15-minute demo playbooks, pre-flight script ([`preflight_check.py`](docs/demo_assets/preflight_check.py)), sample RAG/code assets, and fallback matrix |
-| [`docs/testing/`](docs/testing/) | QA, Evaluators & Auditors | Phase 3 UAT evidence: [`UAT_TEST_PLAN.md`](docs/testing/UAT_TEST_PLAN.md), [`UAT_TEST_RESULTS.md`](docs/testing/UAT_TEST_RESULTS.md), [`FEATURE_VERIFICATION_MATRIX.md`](docs/testing/FEATURE_VERIFICATION_MATRIX.md), [`SECURITY_VERIFICATION.md`](docs/testing/SECURITY_VERIFICATION.md), [`DEMONSTRATION_TEST_REPORT.md`](docs/testing/DEMONSTRATION_TEST_REPORT.md) |
-| [`anime-ai/PRODUCTION_READINESS.md`](anime-ai/PRODUCTION_READINESS.md) | DevOps & Release Reviewers | Staging runbook, branch protection, backup/restore verification, and operational readiness checklist |
-| [`anime-ai/SAKURA_CODING_ENGINE.md`](anime-ai/SAKURA_CODING_ENGINE.md) | Engineering Reference | Coding agent design charter, 21-tool surface, and verification principles |
+| **Engineering Portfolio** | [`ENGINEERING_CASE_STUDY.md`](docs/portfolio/ENGINEERING_CASE_STUDY.md) · [`TECHNICAL_DEEP_DIVE.md`](docs/portfolio/TECHNICAL_DEEP_DIVE.md) · [`INTERVIEW_PREPARATION.md`](docs/portfolio/INTERVIEW_PREPARATION.md) · [`DEMO_VIDEO_STORYBOARD.md`](docs/portfolio/DEMO_VIDEO_STORYBOARD.md) | Recruiters, Staff/Senior Engineers, Hiring Managers |
+| **System Architecture (9 Diagrams)** | [`SYSTEM_ARCHITECTURE.md`](docs/architecture/SYSTEM_ARCHITECTURE.md) · [`DATABASE_ER_DIAGRAM.md`](docs/architecture/DATABASE_ER_DIAGRAM.md) · [`API_WORKFLOW.md`](docs/architecture/API_WORKFLOW.md) · [`AI_RAG_WORKFLOW.md`](docs/architecture/AI_RAG_WORKFLOW.md) · [`CODING_SANDBOX_WORKFLOW.md`](docs/architecture/CODING_SANDBOX_WORKFLOW.md) | Backend, AI/ML & Infrastructure Reviewers |
+| **Testing & UAT Evidence** | [`UAT_TEST_RESULTS.md`](docs/testing/UAT_TEST_RESULTS.md) · [`FEATURE_VERIFICATION_MATRIX.md`](docs/testing/FEATURE_VERIFICATION_MATRIX.md) · [`SECURITY_VERIFICATION.md`](docs/testing/SECURITY_VERIFICATION.md) · [`DEMONSTRATION_TEST_REPORT.md`](docs/testing/DEMONSTRATION_TEST_REPORT.md) · [`DEMO_PLAYBOOK.md`](docs/DEMO_PLAYBOOK.md) | QA, Security Auditors & Live Evaluators |
+| **Academic & Presentation** | [`PROJECT_REPORT.md`](docs/academic/PROJECT_REPORT.md) (12 Chapters) · [`VIVA_QUESTIONS_AND_ANSWERS.md`](docs/interview/VIVA_QUESTIONS_AND_ANSWERS.md) (50 Q&As) · [`Sakura_AI_Academic_Presentation.pptx`](presentation/Sakura_AI_Academic_Presentation.pptx) (19 Slides) | University Faculty & Viva Panels |
+| **Operations & Governance** | [`PRODUCTION_READINESS.md`](anime-ai/PRODUCTION_READINESS.md) · [`SAKURA_CODING_ENGINE.md`](anime-ai/SAKURA_CODING_ENGINE.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) | DevOps & Contributors |
 
 ---
 
-## Feature Overview
+## Visual Introduction (Actual Application Captures)
 
-- **Multi-Provider Conversational AI & Streaming (SSE):** Provider-neutral routing across **Groq**, **OpenAI**, **Anthropic**, and local **Ollama** (`local_private` / `private_data` intents fail closed via `PrivateModelUnavailableError` without leaking prompts to cloud providers), with persistent conversations, pinning, archiving, search, shareable links (`/share/{token}`), message feedback, and long-term memory.
-- **Hybrid Retrieval-Augmented Generation (RAG):** Asynchronous document parsing (`pdfplumber` for PDFs; UTF-8 for Markdown, TXT, and source code) into overlapping 800-char/150-overlap chunks, native PostgreSQL `pgvector` (`vector(1536)`) cosine similarity fused with Okapi BM25 (`k1=1.5`, `b=0.75`) via Reciprocal Rank Fusion (RRF), generation-fenced re-indexing, and honest BM25 fallback when `OPENAI_API_KEY` is unset.
-- **Sakura Code (Autonomous Repository Coding Engine):** Durable coding jobs claimed by a standalone `coding-worker` against an isolated HTTP `sandbox-executor` service running ephemeral, non-root (`UID 1001:1001`) Docker containers with `--network none` by default, `--cap-drop ALL`, `2.0` CPUs / `512 MB` RAM / `64` PID caps, single-workspace mounts, live SSE replay (`after_sequence`), and single-use HMAC-SHA256 network capability tokens.
-- **Durable Multi-Worker Architecture:** Four decoupled background processes—`worker` (documents, summaries, ZIP exports, storage outbox), `image-worker` (raster generation & idempotent variations), `coding-worker` (repository coding tasks), and `scheduler` (IANA timezone-aware cron dispatch)—coordinated via PostgreSQL `FOR UPDATE SKIP LOCKED` / CAS claims and unexpired-lease fencing.
-- **Library, Multimodal Images & Voice:** Pluggable `StorageBackend` (`LocalFilesystemStorage` and streaming `S3CompatibleStorage`), header-only Bearer file downloads and Blob previews (`?token=` rejected `401`), asynchronous `HTTP 202` deletion via `StorageDeletionOutbox` + killable subprocess runner, idempotent image variations (`HTTP 400`/`202`/`409`), and Whisper audio transcription (25 MB cap).
-- **Security, Quotas & Account Governance:** `PyJWT` (`HS256`) authentication, single-use 60-second WebSocket tickets, Redis-backed fail-closed auth rate limits with CIDR-validated proxy headers, atomic UTC-day per-user quotas (`chat: 500`, `image_generation: 50`, `coding_task: 50`, `file_upload: 100`, `scheduled_job: 30`), transactional SMTP password reset, async ZIP export, and audited self-service account deletion.
-
----
-
-## Application Screenshots
-
-> Captured directly from the live running Next.js (`http://localhost:3000`) and FastAPI (`http://127.0.0.1:8000`) stack.
+*All screenshots below were captured directly from the running Next.js (`:3000`) and FastAPI (`:8000`) stack via Playwright Chromium.*
 
 | Landing Page (`/`) | Authentication (`/login`) |
 | --- | --- |
 | ![Sakura AI Landing Page](docs/assets/screenshots/01_landing.png) | ![Sakura AI Login](docs/assets/screenshots/02_login.png) |
 
-| Authenticated Workspace (`/chat`) | FastAPI OpenAPI Docs (`/docs`) |
+| AI Chat Workspace (`/chat`) | Coding Workspace & Live Stream (`WorkspaceSelector`) |
 | --- | --- |
-| ![Sakura AI Workspace](docs/assets/screenshots/03_chat_workspace.png) | ![FastAPI OpenAPI Docs](docs/assets/screenshots/04_api_docs.png) |
+| ![Sakura AI Chat Workspace](docs/assets/screenshots/03_chat_workspace.png) | ![Sakura AI Coding Workspace](docs/assets/screenshots/07_coding_workspace.png) |
+
+| Document Library (`LibraryView`) | Mobile Responsive (`390×844`) & OpenAPI (`/docs`) |
+| --- | --- |
+| ![Sakura AI Library View](docs/assets/screenshots/05_library_view.png) | ![FastAPI OpenAPI Docs](docs/assets/screenshots/04_api_docs.png) |
+
+*(Additional mobile `390×844` drawer capture available at [`docs/assets/screenshots/06_mobile_chat.png`](docs/assets/screenshots/06_mobile_chat.png).)*
 
 ---
 
-## Architecture Overview
+## Feature Overview (By Verification Tier)
 
-See [`docs/architecture/`](docs/architecture/) for all 9 detailed Mermaid blueprints (Overall Architecture, API Communication, Auth Lifecycle, AI Routing, Hybrid RAG, 32-Table ER Diagram, Durable Worker Lease Fencing, Sakura Coding Engine, and Docker Sandbox Isolation).
+### 1. Implemented & Verified (Local UAT + GitHub Actions CI)
+- **Multi-Provider Streaming Chat (`llm/router.py`):** SSE streaming across Groq, OpenAI, Anthropic, and local Ollama with transient-only failover (`429`/`5xx`/timeout), fail-closed `local_private` mode, conversation search, pinning, archiving, revocable share links (`/share/[token]`), feedback, and extracted user memories.
+- **Hybrid RAG & Document Library (`rag/`, `api/library.py`):** Upload/preview/download `PDF`, `MD`, `TXT`, and code files under `users/<uid>/...`; header-only Bearer auth (`?token=` rejected `401`); 800-char/150-overlap parsing; PostgreSQL `pgvector(1536)` + Okapi BM25 + RRF; `index_generation` fencing; async `HTTP 202` `StorageDeletionOutbox`.
+- **Sakura Coding Engine & Docker Sandbox (`coding/`):** Isolated workspaces, 21-tool coding agent, sequential `coding_task_events` SSE replay (`after_sequence`), cancellation, path-traversal blocking, and remote non-root (`1001:1001`) Docker execution (`--network none`, `--cap-drop ALL`, single-use HMAC network capabilities, `0` orphaned containers).
+- **Durable Workers, Quotas & Account Lifecycle:** 4 lease-fenced worker services, IANA timezone cron scheduler, `PyJWT` (`HS256`) auth, single-use WS tickets, Redis sliding-window rate limits, atomic UTC-day `user_usage_quotas`, idempotent image jobs/variations (`HTTP 400`/`202`/`409`), Projects, verified GitHub integration, async ZIP data export, and audited `DELETE /api/v1/auth/me`.
+
+### 2. Implemented — Externally Dependent at Runtime
+- **Dense OpenAI Embeddings (`text-embedding-3-small`) & Whisper Audio STT (`api/audio.py`):** Require `OPENAI_API_KEY`. Without it, RAG cleanly falls back to Okapi BM25 (`embedding = NULL`) and `/audio/transcribe` returns an explicit `HTTP 503`.
+- **SMTP Password Reset Delivery (`services/email.py`):** Token hashing and single-use consumption are implemented and unit-tested; live email delivery requires `SMTP_HOST` + `PUBLIC_APP_URL` (otherwise fails closed with `HTTP 503`).
+- **S3-Compatible Object Storage (`S3CompatibleStorage`):** Streaming Boto3 backend ready for AWS S3 / Cloudflare R2 / MinIO when `SAKURA_STORAGE_BACKEND=s3` is configured (defaults to `LocalFilesystemStorage` locally).
+
+### 3. Partially Implemented
+- **Image Editing & Variations (`media/image_engine.py`):** Performs prompt-context regeneration with parent-child lineage tracking rather than pixel-mask inpainting (`/api/v1/capabilities` truthfully reports `image_conditioned_edit: false`, `true_upscale: false`).
+- **External Integrations (`api/integrations.py`):** GitHub repository connection is fully implemented with Fernet encryption and live API validation; other listed providers are intentionally stubbed as `501`.
+
+### 4. Not Implemented
+- **Non-GitHub Connectors:** Google Drive, Notion, Slack, Jira, and direct PostgreSQL connectors return `HTTP 501 Not Implemented`.
+- **Video Generation & Native Pixel Inpainting:** Not part of the implemented media pipeline.
+
+---
+
+## Technology Stack & Responsibilities
+
+| Technology | Role in Sakura AI | Why It Is Used |
+| --- | --- | --- |
+| **Python 3.11+ & FastAPI** | REST API, SSE streaming, WebSocket hub, async workers, and sandbox executor | Native `asyncio` concurrency, strict Pydantic v2 schemas, auto-generated OpenAPI (`/docs`) |
+| **Next.js 14, React 18 & TypeScript 5** | Frontend workspace (`/chat`), marketing pages, Blob media previews, SSE/WS hooks | Strong static typing, clean route proxying, `images.unoptimized: true` attack-surface reduction |
+| **PostgreSQL 15 + `pgvector`** | Authoritative store for **32 tables**, `vector(1536)` embeddings, job queues & outbox | Single ACID boundary for tenant FKs, `FOR UPDATE SKIP LOCKED` job claims, and vector search |
+| **SQLAlchemy 2 & Alembic** | Dialect-aware ORM (`Vector(1536)` on PG / `JSON` on SQLite) + **11 migrations** | Zero-Docker local SQLite dev paired with CI-enforced 32-table PostgreSQL schema parity |
+| **Redis 7 (`AOF`, `noeviction`)** | Rate-limit sliding windows, worker wakeups, WS Pub/Sub, single-use capability nonces | Sub-millisecond atomic counters (`INCR`/`SET NX EX`) and cross-process event fan-out |
+| **Docker & Compose** | 10-service production topology + ephemeral non-root (`UID 1001`) coding containers | Reproducible multi-process deployment and cgroup/namespace isolation for untrusted code |
+| **PyJWT, Passlib & Cryptography** | `HS256` access tokens, `pbkdf2_sha256` password hashes, Fernet token encryption | Actively maintained cryptographic primitives (migrated off unmaintained `python-jose`) |
+| **Groq, OpenAI, Anthropic, Ollama** | Multi-provider LLM chat, 1536-d embeddings, Whisper STT, local private inference | Vendor resilience on transient errors plus air-gapped local privacy via Ollama |
+| **Playwright & `unittest`** | 271 backend tests + desktop/mobile browser E2E across 4 GitHub Actions workflows | Continuous regression verification against real PG15, Redis 7, and Docker containers |
+
+---
+
+## System Architecture
+
+Full architectural deep dives and all 9 Mermaid diagrams live in [`docs/portfolio/TECHNICAL_DEEP_DIVE.md`](docs/portfolio/TECHNICAL_DEEP_DIVE.md) and [`docs/architecture/`](docs/architecture/).
 
 ```mermaid
 flowchart LR
-    Browser["Browser (Next.js 14 / TypeScript)"] --> Proxy["Nginx TLS Reverse Proxy"]
-    Proxy -->|"/ (SSR/Static)"| Frontend["Next.js Frontend (:3000)"]
+    Browser["Browser (Next.js 14 / TS)"] --> Proxy["Nginx TLS 1.2/1.3 Proxy"]
+    Proxy -->|"/ (SSR/Static)"| FE["Next.js Server (:3000)"]
     Proxy -->|"/api/* & /api/v1/ws"| API["FastAPI Backend (:8000)"]
 
-    API --> PG[("PostgreSQL 15 + pgvector\n(32 Tables, vector(1536))")]
-    API --> Redis[("Redis 7 AOF / noeviction\n(Rate Limits, Pub/Sub, Nonces)")]
-    API --> Storage[("S3-Compatible / Local Storage")]
+    API --> PG[("PostgreSQL 15 + pgvector\n32 Tables · 11 Migrations\nvector(1536) · SKIP LOCKED")]
+    API --> Redis[("Redis 7 (AOF / noeviction)\nRate Limits · Pub/Sub · Nonces")]
+    API --> Storage[("S3-Compatible / Local FS\nusers/<user_id>/...")]
 
-    Redis -.->|"Wakeup + Pub/Sub"| Worker["Durable Task Worker"]
-    Redis -.->|"Wakeup"| ImgWorker["Image Worker"]
-    Redis -.->|"Wakeup"| CodeWorker["Coding Worker"]
-
-    Worker --> PG
-    Worker --> Storage
-    ImgWorker --> PG
-    ImgWorker --> Storage
-    Scheduler["Cron Scheduler"] --> PG
-    CodeWorker --> PG
-    CodeWorker -->|"X-Sandbox-Token + HMAC Capability"| Executor["Remote Sandbox Executor (:9000)"]
-    Executor -->|"/var/run/docker.sock (sole host)"| Child["Ephemeral Non-Root Container\n(--user 1001:1001, --network none)"]
+    Redis -.->|"Wakeups + Pub/Sub"| Workers["4 Standalone Workers\nworker · image-worker\ncoding-worker · scheduler"]
+    Workers --> PG
+    Workers --> Storage
+    Workers -->|"X-Sandbox-Token +\nSingle-Use HMAC Capability"| Exec["Remote Sandbox Executor (:9000)\n(Sole /var/run/docker.sock Host)"]
+    Exec -->|"docker run --rm"| Child["Ephemeral Container\nUID 1001:1001 · --network none\n--cap-drop ALL · 2 CPU / 512 MB / 64 PIDs"]
 ```
 
----
-
-## Technology Stack
-
-| Layer | Technologies |
-| --- | --- |
-| **Frontend** | Next.js 14 (`images.unoptimized: true`), React 18, TypeScript 5, Tailwind CSS, Framer Motion, Lucide Icons, Playwright E2E |
-| **Backend API & Workers** | Python 3.11+, FastAPI, Uvicorn, SQLAlchemy 2, Alembic (11 migrations), Pydantic v2, PyJWT (`HS256`), Passlib (`pbkdf2_sha256`), HTTPX |
-| **Database & Search** | PostgreSQL 15, `pgvector` (`vector(1536)`), Okapi BM25 (`k1=1.5`, `b=0.75`) + Reciprocal Rank Fusion, `pdfplumber` (SQLite local dev parity) |
-| **Queue, Realtime & Storage** | Redis 7 (AOF + `noeviction`), WebSocket Pub/Sub, Boto3 S3-compatible / Local FS |
-| **AI & Media** | Groq API, OpenAI SDK (chat, `text-embedding-3-small`, Whisper STT), Anthropic SDK, Local Ollama, Pollinations raster pipeline, Tavily / DuckDuckGo |
-| **Execution & DevOps** | Docker, Docker Compose (`docker-compose.prod.yml`), Nginx TLS config, GitHub Actions CI (4 required workflows) |
+### Key Architectural Pillars
+- **10-Service Production Topology (`anime-ai/docker-compose.prod.yml`):** Separates `nginx`, `frontend`, `backend`, `worker`, `image-worker`, `coding-worker`, `scheduler`, `sandbox-executor`, `postgres`, and `redis`.
+- **32-Table Relational + Vector Schema (`database/models.py`):** Normalized across identity/quotas, conversations/shares/memories, documents/chunks/outbox, projects/integrations, media/idempotency batches, and coding jobs/events—audited down to `account_audit_events` surviving user deletion.
+- **Hybrid RAG Pipeline (`rag/`):** `pdfplumber`/text extraction -> `text-embedding-3-small` (`1536-d`) -> strict `user_id` + `deletion_status='ACTIVE'` SQL join -> `pgvector` cosine (`<=>`) + `BM25Scorer` -> Reciprocal Rank Fusion.
+- **Lease-Fenced Workers & Outbox (`tasks/`, `services/documents.py`):** Every claim stamps `execution_attempt_id` / `claim_token` + `lease_expires_at`; terminal commits fail closed if the lease expired, and S3 deletions run in bounded killable subprocesses.
+- **Remote Sandbox Isolation (`coding/sandbox_service.py`):** Isolates `docker.sock` away from the API and coding worker, enforcing non-root execution, single-workspace mounts, stripped child environments, and single-use Redis-consumed HMAC tokens for approved network commands.
 
 ---
 
-## Repository Structure
+## Engineering Quality & Verification Evidence
 
-```text
-Sakura-AI/
-├── .github/workflows/ci.yml              # 4 required CI jobs: PG15+Backend, Frontend+Playwright, Docker Sandbox E2E, Full-Stack E2E
-├── docs/
-│   ├── academic/                         # 12-chapter PROJECT_REPORT.md + standalone abstract, SRS, modules, testing, limitations
-│   ├── architecture/                     # 9 Mermaid architecture, ER (32 tables), API, AI/RAG, worker & sandbox diagrams
-│   ├── assets/screenshots/               # Live application screenshots
-│   ├── interview/                        # 50 viva Q&As + 8 senior deep-dives, whiteboard explanations, interview prep
-│   └── DEMO_PLAYBOOK.md                  # Repeatable 15-minute live presentation & fallback plan
-├── presentation/
-│   ├── SLIDES_SOURCE.md                  # Editable 19-slide presentation source
-│   ├── build_presentation.py             # Reproducible python-pptx + Pillow deck generator
-│   └── Sakura_AI_Academic_Presentation.pptx
-├── README.md                             # Repository overview (this file)
-└── anime-ai/
-    ├── PRODUCTION_READINESS.md           # Staging/production runbook & release governance
-    ├── SAKURA_CODING_ENGINE.md           # Coding agent design charter & 21-tool specification
-    ├── docker-compose.prod.yml           # 10-service production topology with healthchecks
-    ├── ops/
-    │   ├── nginx.conf.example            # TLS 1.2/1.3 reverse proxy, WS upgrade, unbuffered SSE
-    │   └── scripts/                      # validate_env.py, backup_postgres.sh, verify_restore.sh
-    ├── sandbox/                          # Non-root (UID 1001) coding sandbox Dockerfile
-    ├── backend/
-    │   ├── main.py                       # FastAPI app, X-Request-ID middleware, /health, deep /readiness
-    │   ├── alembic/                      # 11 migrations (8936a43c2fb5 -> j9f7a263b56c pgvector vector(1536))
-    │   ├── api/                          # routes, library, coding, scheduled, projects, integrations, audio, capabilities
-    │   ├── auth/                         # PyJWT manager, Fernet secret crypto, tenant authorization guards
-    │   ├── coding/                       # Agent, 21-tool toolchain, sandbox runtime, sandbox_service, HMAC capabilities, job_worker
-    │   ├── config/                       # Fail-closed production security guards & settings
-    │   ├── database/                     # 32 SQLAlchemy ORM models & dialect-aware Vector(1536)
-    │   ├── llm/                          # Intent-based provider router & OpenAI/Anthropic/Groq/Ollama adapters
-    │   ├── media/                        # Durable image worker & Pollinations raster router
-    │   ├── memory/                       # Long-term semantic memory manager
-    │   ├── rag/                          # pdfplumber parser, OpenAI embedding manager, hybrid pgvector+BM25 RRF retriever
-    │   ├── realtime/                     # Single-use ticket WebSocket hub + Redis Pub/Sub
-    │   ├── services/                     # documents, storage_delete_runner, storage, quotas, rate_limit, account, email, web_search
-    │   ├── tasks/                        # Durable task worker, task manager, timezone cron scheduler
-    │   └── tests/                        # 271 unit, security, concurrency, schema parity, PG15 & Docker E2E tests
-    └── frontend/
-        ├── pages/                        # /, /login, /chat, /console, /share/[token], /about, /features, /privacy, /terms, /contact
-        ├── components/                   # LibraryView, FilePreviewModal, AuthenticatedImage, coding/*, app/*, landing/*
-        ├── hooks/                        # useRealtime, useTasks, useCodingTaskStream
-        ├── lib/                          # API URL resolution, authFetch, idempotency helpers
-        └── tests/                        # Mocked & unmocked full-stack Playwright E2E specs
-```
+| Verification Layer | Scope | Verified Result | Source / Link |
+| --- | --- | --- | --- |
+| **Backend Unit & Security Suite** | Auth, `PyJWT`, fail-closed guards, quotas, subprocess cleanup, schema parity | **253 passed**, 18 PG/Docker-gated skipped on SQLite, **0 failed** | `anime-ai/backend/tests/` |
+| **Live Full-Stack UAT (A–H)** | Auth, live WS replay block, live Groq SSE, PDF/MD/TXT canary RAG, image idempotency, coding tools, cron CRUD, restart persistence | **49/49 runnable passed**, 2 external-key `BLOCKED`, **0 failed** | [`docs/testing/UAT_TEST_RESULTS.md`](docs/testing/UAT_TEST_RESULTS.md) |
+| **Browser UX & Mobile (`390×844`)** | Playwright Chromium across routes, auth redirects, reload persistence, sidebar views, mobile overflow | **18/18 layout/functional passed**, `0` pageerrors, `0` overflow | [`docs/testing/DEMONSTRATION_TEST_REPORT.md`](docs/testing/DEMONSTRATION_TEST_REPORT.md) |
+| **CI Job 1: Backend & PG15** | Real `pgvector:pg15` + Redis 7, 11 Alembic revs, 32-table parity, `pgvector` & outbox concurrency (`0` skips), `pg_dump`/`pg_restore` tamper check | **PASSED** (`141065570802`) | [Run #41 (`46173060230`)](https://github.com/Abhiram-C-Divakaran/Sakura-AI/actions/runs/46173060230/job/141065570802) |
+| **CI Job 2: Frontend & Build** | `tsc --noEmit`, `next lint` (`0` errors), `next build` (`12` pages), Playwright smoke, Docker build | **PASSED** (`141065570776`) | [Run #41 (`46173060230`)](https://github.com/Abhiram-C-Divakaran/Sakura-AI/actions/runs/46173060230/job/141065570776) |
+| **CI Job 3: Docker Sandbox E2E** | Real `sakura-sandbox` + `sandbox-executor` + `coding-worker`, `UID 1001`, `--network none`, HMAC capability, **`0` orphaned containers** | **PASSED** (`141065570531`) | [Run #41 (`46173060230`)](https://github.com/Abhiram-C-Divakaran/Sakura-AI/actions/runs/46173060230/job/141065570531) |
+| **CI Job 4: Full-Stack Browser E2E** | PG15 + Redis + Remote Executor + API + 3 separate workers + Next.js + unmocked Playwright, **`0` orphaned containers** | **PASSED** (`141065570792`) | [Run #41 (`46173060230`)](https://github.com/Abhiram-C-Divakaran/Sakura-AI/actions/runs/46173060230/job/141065570792) |
 
 ---
 
-## Installation, Environment & Database Setup
+## Developer Onboarding
 
-### Prerequisites
-- **Local Development:** Python 3.11+, Node.js 20/22 LTS + `npm`.
-- **Full Containerized Production Parity:** Docker Engine + Docker Compose v2, PostgreSQL 15 (`pgvector/pgvector:pg15`), Redis 7.
+### 1. Prerequisites
+- **Quick Local Mode (SQLite):** Python 3.11+, Node.js 20/22 LTS + `npm`.
+- **Full Production-Topology Mode:** Docker Engine + Docker Compose v2.
 
-### 1. Backend Installation & Database Migration (Local SQLite Dev)
+### 2. Local Development Setup (< 5 Minutes)
 
+**Step A — Backend & Database Migrations (`http://127.0.0.1:8000`):**
 ```bash
 cd anime-ai/backend
 python -m venv venv
-# Windows PowerShell: .\venv\Scripts\Activate.ps1
-# Linux/macOS: source venv/bin/activate
+# Windows PowerShell: .\venv\Scripts\Activate.ps1  |  Linux/macOS: source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Create `anime-ai/backend/.env` (**never commit `.env` files or secrets to Git**):
-
+Create `anime-ai/backend/.env` (**never commit `.env` files**):
 ```env
 ENVIRONMENT=development
 DATABASE_URL=sqlite:///./anime_ai.db
 JWT_SECRET=replace-with-a-random-local-dev-secret-at-least-32-chars
-# Configure at least one LLM provider for live chat:
+# Configure at least one LLM provider for live chat streaming:
 GROQ_API_KEY=
 OPENAI_API_KEY=
 ANTHROPIC_API_KEY=
@@ -171,15 +180,13 @@ OLLAMA_BASE_URL=
 TAVILY_API_KEY=
 ```
 
-Apply all 11 Alembic migrations (`j9f7a263b56c`) and start the FastAPI server:
-
+Run migrations to `HEAD` (`j9f7a263b56c`) and start FastAPI:
 ```bash
 python -m alembic upgrade head
 python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-### 2. Frontend Installation & Development Server
-
+**Step B — Frontend Dev Server (`http://localhost:3000`):**
 ```bash
 cd anime-ai/frontend
 npm ci
@@ -189,69 +196,49 @@ $env:NEXT_PUBLIC_API_URL="http://127.0.0.1:8000"
 npm run dev
 ```
 
-Open **http://localhost:3000** (Interactive OpenAPI docs at **http://127.0.0.1:8000/docs**).
+**Step C — Verify Pre-Flight Health:**
+```bash
+python docs/demo_assets/preflight_check.py
+```
 
-### 3. Docker Production-Topology Setup (PostgreSQL 15 + `pgvector` + Redis 7 + Sandbox)
-
-Inject independent high-entropy secrets (`>= 32` characters each) via your secret manager or `.env.prod` (excluded from Git), validate fail-closed production requirements, and launch the full topology:
-
+### 3. Full Docker Production-Topology Environment
+Provide independent `>= 32`-character secrets via your environment/secret manager, validate, and start all services:
 ```bash
 python anime-ai/ops/scripts/validate_env.py
 docker compose -f anime-ai/docker-compose.prod.yml config -q
 docker compose -f anime-ai/docker-compose.prod.yml up -d --build
 ```
 
-Required production variables include `POSTGRES_PASSWORD`, `DATABASE_URL` (`postgresql+psycopg2://...`), `REDIS_URL`, `JWT_SECRET`, `INTEGRATION_ENCRYPTION_KEY`, `SAKURA_SANDBOX_SERVICE_TOKEN`, `SAKURA_SANDBOX_CAPABILITY_SIGNING_KEY`, `SAKURA_STORAGE_BACKEND=s3` (+ bucket/credentials), `CORS_ALLOWED_ORIGINS`, `TRUSTED_PROXY_CIDRS`, and `SAKURA_EMBEDDED_*=false`. Backup and restore scripts are located at `anime-ai/ops/scripts/backup_postgres.sh` and `verify_restore.sh`.
-
----
-
-## Testing & CI Verification
-
-### Local Backend Compilation & Unit/Security Suite
+### 4. Running Automated Tests
 ```bash
+# Backend compilation + 271-test suite on isolated temp SQLite DB
 cd anime-ai/backend
 python -m compileall -q . ../ops/scripts
 DATABASE_URL=sqlite:///./tmp_test.db ENVIRONMENT=development python -m unittest discover -s tests -p "test_*.py" -v
-```
-*(Latest verified local run: **271 discovered -> 253 passed, 18 PostgreSQL/Docker-gated skipped, 0 failed**.)*
 
-### Local Frontend Typecheck, Lint & Production Build
-```bash
-cd anime-ai/frontend
-npm run typecheck
-npm run lint
-npm run build
+# Frontend typecheck, lint & production build
+cd ../frontend
+npm run typecheck && npm run lint && npm run build
 ```
 
-### GitHub Actions CI (4 Required Workflows — Run `46167864598` on `03e213d`: 4/4 PASSED)
-Every pull request executes four required Ubuntu Linux CI workflows in [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
-1. **Backend Tests & Schema Verification:** Real PostgreSQL 15 (`pgvector/pgvector:pg15`) + Redis 7, Alembic upgrade, 32-table schema parity, PG concurrency & `pgvector(1536)` tests (`0` skips), official `postgres:15` `backup_postgres.sh` + `verify_restore.sh` (positive restore + tampered `.sha256` rejection), Compose validation, and backend Docker build.
-2. **Frontend Typecheck & Build:** `tsc --noEmit`, `next lint`, `next build`, Playwright landing smoke tests, and production frontend Docker build.
-3. **Docker Sandbox E2E Integration:** Builds `sakura-sandbox`, `sakura-sandbox-executor`, and `sakura-backend`; verifies non-root `1001:1001` execution, `--network none`, single-use HMAC capabilities, and **0 orphaned `sakura-exec-*` containers**.
-4. **Full-Stack Integration Tests:** Runs PG15 + Redis 7 + remote Docker executor + FastAPI API + 3 separate worker containers + Next.js frontend and runs unmocked Playwright browser E2E with **0 orphaned containers**.
-
----
-
-## Security Highlights
-
-- **Strict Multi-Tenant Isolation:** Every tenant resource enforces `user_id` ownership (`404` on cross-user access; `400` on malformed UUIDs); storage keys are strictly prefixed `users/<user_id>/...`.
-- **Zero Secrets in URLs:** `PyJWT` (`HS256`) tokens are sent strictly via `Authorization: Bearer` headers (`?token=` downloads rejected with `HTTP 401`); WebSockets authenticate via single-use 60-second tickets (`POST /api/v1/auth/ws-ticket`).
-- **Fail-Closed Production Guards:** Startup and `/readiness` reject missing, default, short (`< 32` chars), or reused secrets, reject wildcard CORS, fail closed (`HTTP 503`) on auth rate limits if Redis is unavailable, and block forged internal task types (`HTTP 400`).
-- **Defense-in-Depth Sandbox & Frontend Hardening:** Dedicated `sandbox-executor` isolates `/var/run/docker.sock`; child containers run as non-root `1001:1001` with `--network none`, `--cap-drop ALL`, `no-new-privileges:true`, CPU/RAM/PID caps, and allowlisted env vars; frontend disables `/_next/image` via `images.unoptimized: true`.
+### 5. Troubleshooting Common Setup Issues
+- **Login / Register returns `HTTP 500` (`no such column: users.email`):** Your local `anime_ai.db` predates newer migrations. Run `python -m alembic upgrade head` inside `anime-ai/backend` and restart `uvicorn`.
+- **`/readiness` reports `status: "DEGRADED"` locally:** Expected in zero-Docker local dev when `REDIS_URL` is unset (`redis: "UNAVAILABLE"`). Durable tasks automatically fall back to database polling.
+- **Audio transcription or password reset returns `HTTP 503`:** Expected fail-closed behavior when `OPENAI_API_KEY` or `SMTP_HOST` + HTTPS `PUBLIC_APP_URL` are not configured.
+- **Docker Sandbox E2E tests skip locally:** Set `SAKURA_SANDBOX_E2E=1` with Docker Engine running, or inspect the Linux CI run logs.
 
 ---
 
 ## Known Limitations & Roadmap
 
-### Verified Known Limitations
-- **No Externally Provisioned Staging Host Yet:** External TLS/DNS, managed PostgreSQL 15, Redis 7, S3 bucket credentials, and SMTP delivery must be provisioned before public launch.
-- **Next.js 14 -> 16 Upgrade Pending:** Frontend currently runs `next@14.2.35` (`images.unoptimized: true` mitigates `/_next/image` advisories immediately); upgrading to Next.js 16 + React 19 is planned as a dedicated post-merge PR.
-- **Partial Third-Party Connectors:** GitHub integration is implemented with Fernet-encrypted token storage and live API verification; Google Drive, Notion, Slack, Jira, and Postgres connectors intentionally return `HTTP 501 Not Implemented`.
-- **Prompt-Context Image Edits:** Image variations and edits use prompt-context regeneration (`image_conditioned_edit: false`, `true_upscale: false` truthfully reported by `/api/v1/capabilities`).
-- **Legal Drafts:** `/privacy` and `/terms` are pre-launch drafts requiring formal legal review prior to commercial release.
+- **External Staging Infrastructure Pending:** Live cloud VM/host provisioning, TLS certificates, S3 bucket credentials, and SMTP delivery are the next operational step prior to public deployment.
+- **Frontend Framework Upgrade (`next@14.2.35` -> `16.x`):** Unused `/_next/image` is disabled (`images.unoptimized: true`, verified `HTTP 404`) to neutralize upstream image-optimizer advisories; full Next.js 16 + React 19 upgrade and CI `pip-audit`/`npm audit` gates are planned as a dedicated post-merge PR.
+- **Scale Optimizations Next:** Add `pgvector` HNSW indexes, migrate Python-side per-user BM25 scoring to PostgreSQL `tsvector` + GIN indexes for large corpora, and evaluate Firecracker/gVisor microVMs for public untrusted multi-tenant code execution.
 
-### Roadmap
-1. Merge PR `#1` after independent review and deploy to a controlled private staging host with live backup/restore & load testing.
-2. Complete Next.js 14 -> 16 (React 19) migration, resolve the 10 pre-existing non-blocking ESLint warnings, and add `pip-audit` / `npm audit` CI gates.
-3. Add local open-source embedding support, `pgvector` HNSW indexes, and PostgreSQL `tsvector` lexical scaling.
-4. Evaluate Firecracker / gVisor (`runsc`) microVM isolation for public multi-tenant coding execution and wire Prometheus/OpenTelemetry metrics.
+---
+
+## Contributing, Security & License
+
+- **Contributing Guidelines:** See [`CONTRIBUTING.md`](CONTRIBUTING.md) for PR requirements, schema parity rules, and verification commands.
+- **Security Policy:** See [`SECURITY.md`](SECURITY.md) for private vulnerability reporting and verified security controls.
+- **License:** No open-source license file has been applied yet (`All Rights Reserved` by default until the repository owner selects a license such as MIT or Apache-2.0).
