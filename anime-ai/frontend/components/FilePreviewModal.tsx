@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { authFetch } from '../lib/auth';
 import { API_BASE } from '../lib/api';
 import { AuthenticatedImage, downloadAuthenticatedFile } from './AuthenticatedImage';
@@ -48,21 +48,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
   const [isEditingName, setIsEditingName] = useState(false);
   const [editName, setEditName] = useState('');
 
-  useEffect(() => {
-    if (!isOpen || !file) {
-      setContent(null);
-      setIsEditingName(false);
-      return;
-    }
-
-    setEditName(file.name);
-
-    if (file.category === 'code' || file.category === 'documents' || file.category === 'data') {
-      fetchFileContent(file.id);
-    }
-  }, [isOpen, file]);
-
-  const fetchFileContent = async (fileId: string) => {
+  const fetchFileContent = useCallback(async (fileId: string) => {
     setLoading(true);
     try {
       const res = await authFetch(`${apiBase}/api/v1/library/files/${fileId}/content`);
@@ -75,7 +61,21 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [apiBase]);
+
+  useEffect(() => {
+    if (!isOpen || !file) {
+      setContent(null);
+      setIsEditingName(false);
+      return;
+    }
+
+    setEditName(file.name);
+
+    if (file.category === 'code' || file.category === 'documents' || file.category === 'data') {
+      fetchFileContent(file.id);
+    }
+  }, [isOpen, file, fetchFileContent]);
 
   if (!isOpen || !file) return null;
 

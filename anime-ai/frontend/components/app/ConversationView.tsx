@@ -1,7 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import {
-  Copy, Check, ThumbsUp, ThumbsDown, Sparkles, User,
-  Bot, RefreshCw, AlertCircle
+  Copy, Check, ThumbsUp, ThumbsDown, User,
+  AlertCircle, X
 } from 'lucide-react';
 import { ChatMessage } from '../../hooks/useConversation';
 import { CodingTaskState, mapCodingStatusToActivity } from '../../hooks/useCodingTaskStream';
@@ -15,6 +15,8 @@ export interface ConversationViewProps {
   streamingResponse: string;
   streamingProvider: string;
   loadingResponse: boolean;
+  streamError?: string | null;
+  onDismissStreamError?: () => void;
   codingTasks?: Record<string, CodingTaskState>;
   activeCodingTask?: CodingTaskState | null;
   onCancelCodingTask?: (taskId: string) => void;
@@ -35,6 +37,8 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
   streamingResponse,
   streamingProvider,
   loadingResponse,
+  streamError,
+  onDismissStreamError,
   codingTasks = {},
   activeCodingTask = null,
   onCancelCodingTask,
@@ -221,7 +225,29 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
 
       {/* Bottom Composer Container */}
       <div className="shrink-0 p-4 border-t border-white/5 bg-[#000000]">
-        <div className="max-w-3xl mx-auto">
+        <div className="max-w-3xl mx-auto space-y-2.5">
+          {streamError && (
+            <div
+              role="alert"
+              className="flex items-start justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-300 text-xs"
+            >
+              <div className="flex items-start gap-2 min-w-0">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+                <span className="leading-relaxed break-words">{streamError}</span>
+              </div>
+              {onDismissStreamError && (
+                <button
+                  type="button"
+                  onClick={onDismissStreamError}
+                  className="p-0.5 rounded text-rose-300/70 hover:text-white shrink-0"
+                  aria-label="Dismiss error"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
           <ChatComposer
             onSendMessage={onSendMessage}
             isGenerating={loadingResponse}

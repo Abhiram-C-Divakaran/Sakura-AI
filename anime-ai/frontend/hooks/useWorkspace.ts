@@ -49,33 +49,30 @@ export function useWorkspace() {
   }, []);
 
   const createWorkspace = useCallback(async (name: string, repositoryUrl?: string, branch: string = 'main') => {
-    try {
-      const res = await authFetch('/api/v1/coding/workspaces', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name,
-          repository_url: repositoryUrl,
-          branch,
-          clone_existing: Boolean(repositoryUrl)
-        })
-      });
-      if (res.ok) {
-        const resData = await res.json();
-        const rawCreated = resData.workspace || resData;
-        const created: Workspace = {
-          ...rawCreated,
-          branch: rawCreated.active_branch || rawCreated.branch || branch,
-          active_branch: rawCreated.active_branch || rawCreated.branch || branch
-        };
-        setWorkspaces(prev => [created, ...prev]);
-        setActiveWorkspaceId(created.id);
-        return created;
-      }
-    } catch (err) {
-      console.error('Failed to create workspace:', err);
+    const res = await authFetch('/api/v1/coding/workspaces', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name,
+        repository_url: repositoryUrl,
+        branch,
+        clone_existing: Boolean(repositoryUrl)
+      })
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({ detail: 'Failed to create workspace.' }));
+      throw new Error(errData.detail || `Failed to create workspace (HTTP ${res.status}).`);
     }
-    return null;
+    const resData = await res.json();
+    const rawCreated = resData.workspace || resData;
+    const created: Workspace = {
+      ...rawCreated,
+      branch: rawCreated.active_branch || rawCreated.branch || branch,
+      active_branch: rawCreated.active_branch || rawCreated.branch || branch
+    };
+    setWorkspaces(prev => [created, ...prev]);
+    setActiveWorkspaceId(created.id);
+    return created;
   }, []);
 
   useEffect(() => {

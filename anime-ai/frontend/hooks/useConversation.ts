@@ -41,8 +41,13 @@ export function useConversation() {
   const [streamingResponse, setStreamingResponse] = useState<string>('');
   const [streamingProvider, setStreamingProvider] = useState<string>('');
   const [loadingResponse, setLoadingResponse] = useState<boolean>(false);
+  const [streamError, setStreamError] = useState<string | null>(null);
   const [feedbackState, setFeedbackState] = useState<Record<string, 'positive' | 'negative'>>({});
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  const clearStreamError = useCallback(() => {
+    setStreamError(null);
+  }, []);
 
   const {
     codingTasks,
@@ -60,6 +65,7 @@ export function useConversation() {
     setMessages([]);
     setStreamingResponse('');
     setStreamingProvider('');
+    setStreamError(null);
     try {
       const res = await authFetch(`/api/v1/conversations/${id}/messages`);
       if (res.ok) {
@@ -105,11 +111,13 @@ export function useConversation() {
     setMessages([]);
     setStreamingResponse('');
     setStreamingProvider('');
+    setStreamError(null);
   }, [resetCodingTasks]);
 
   const sendMessage = useCallback(async (payload: ChatSubmitPayload) => {
     if ((!payload.message.trim() && payload.attachments.length === 0) || loadingResponse) return;
 
+    setStreamError(null);
     let cid = activeConvId;
     if (!cid) {
       try {
@@ -120,10 +128,13 @@ export function useConversation() {
           setActiveConvId(newConv.id);
           cid = newConv.id;
         } else {
+          const errBody = await createRes.json().catch(() => null);
+          setStreamError(errBody?.detail || `Failed to create conversation (HTTP ${createRes.status}).`);
           return;
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error('Failed to create new conversation:', err);
+        setStreamError(err?.message || 'Failed to reach the Sakura AI server.');
         return;
       }
     }
@@ -163,13 +174,17 @@ export function useConversation() {
         signal: ctrl.signal
       });
 
-      if (!streamRes.ok) throw new Error(`Chat stream failed (HTTP ${streamRes.status})`);
+      if (!streamRes.ok) {
+        const errBody = await streamRes.json().catch(() => null);
+        throw new Error(errBody?.detail || `Chat request failed (HTTP ${streamRes.status}).`);
+      }
 
       const reader = streamRes.body?.getReader();
       const decoder = new TextDecoder();
       if (!reader) return;
 
       let buffer = '';
+      let streamHadFatalError = false;
       const attachedTasks = new Set<string>();
       while (true) {
         const { value, done } = await reader.read();
@@ -184,6 +199,10 @@ export function useConversation() {
               const data = JSON.parse(trimmed.slice(6));
               if (data.token) setStreamingResponse(prev => prev + data.token);
               if (data.provider) setStreamingProvider(data.provider);
+              if (data.error && !data.token) {
+                streamHadFatalError = true;
+                setStreamError(String(data.error));
+              }
               if (data.coding_task_id && !attachedTasks.has(data.coding_task_id)) {
                 attachedTasks.add(data.coding_task_id);
                 attachCodingTask({
@@ -199,10 +218,13 @@ export function useConversation() {
         }
       }
 
-      await selectConversation(cid!);
+      if (!streamHadFatalError) {
+        await selectConversation(cid!);
+      }
     } catch (err: any) {
       if (err.name !== 'AbortError') {
         console.error('Error in chat stream:', err);
+        setStreamError(err.message || 'An unexpected error occurred while generating a response.');
       }
     } finally {
       setLoadingResponse(false);
@@ -282,6 +304,8 @@ export function useConversation() {
     streamingResponse,
     streamingProvider,
     loadingResponse,
+    streamError,
+    clearStreamError,
     feedbackState,
     codingTasks,
     activeCodingTask,

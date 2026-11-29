@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Folder, Plus, Search, GitBranch, FileText, MessageSquare, 
   Trash2, ExternalLink, ArrowLeft, MoreHorizontal, Settings,
@@ -74,7 +74,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
 
   const getAuthToken = () => getAccessToken();
 
-  const fetchProjects = async () => {
+  const fetchProjects = useCallback(async () => {
     try {
       setLoading(true);
       const token = getAuthToken();
@@ -90,11 +90,11 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [apiBase]);
 
   useEffect(() => {
     fetchProjects();
-  }, []);
+  }, [fetchProjects]);
 
   const fetchProjectDetails = async (id: string) => {
     try {

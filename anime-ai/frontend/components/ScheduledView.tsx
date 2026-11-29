@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Clock, Plus, Play, Pause, Trash2, CheckCircle2, 
   AlertCircle, Loader2, Calendar, Search, MoreHorizontal, ArrowRight
@@ -42,7 +42,7 @@ export const ScheduledView: React.FC<ScheduledViewProps> = ({
 
   const getAuthToken = () => getAccessToken();
 
-  const fetchTasks = async () => {
+  const fetchTasks = useCallback(async () => {
     try {
       setLoading(true);
       const token = getAuthToken();
@@ -58,11 +58,11 @@ export const ScheduledView: React.FC<ScheduledViewProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [apiBase]);
 
   useEffect(() => {
     fetchTasks();
-  }, []);
+  }, [fetchTasks]);
 
   const handleToggleTask = async (task: ScheduledTask) => {
     try {

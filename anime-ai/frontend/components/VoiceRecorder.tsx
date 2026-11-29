@@ -332,7 +332,7 @@ export const VoiceRecorder = forwardRef<VoiceRecorderHandle, VoiceRecorderProps>
     startRecording,
     stopRecording: handleDone,
     isRecording
-  }), [isRecording]);
+  }));
 
   return (
     <div className={`relative ${className}`}>
