@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Share2, Files, PanelRightClose, PanelRightOpen,
-  CheckCircle, AlertCircle, Pencil, Check, X
+  Pencil, Check, X
 } from 'lucide-react';
 import { AccountMenu } from './AccountMenu';
 import { WorkspaceSelector } from '../coding/WorkspaceSelector';
@@ -15,6 +15,7 @@ export interface TopBarProps {
   workspaces: Workspace[];
   activeWorkspaceId: string | null;
   onSelectWorkspace: (id: string) => void;
+  onOpenNewWorkspaceModal?: () => void;
   capabilities: SystemCapabilities | null;
   rightPanelOpen: boolean;
   onToggleRightPanel: () => void;
@@ -32,6 +33,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   workspaces,
   activeWorkspaceId,
   onSelectWorkspace,
+  onOpenNewWorkspaceModal,
   capabilities,
   rightPanelOpen,
   onToggleRightPanel,
@@ -44,6 +46,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [editedTitle, setEditedTitle] = useState(title);
   const [showAccountMenu, setShowAccountMenu] = useState(false);
+
+  useEffect(() => {
+    setEditedTitle(title);
+  }, [title]);
 
   const handleSaveTitle = () => {
     if (editedTitle.trim() && editedTitle !== title && onRenameTitle) {
@@ -97,15 +103,14 @@ export const TopBar: React.FC<TopBarProps> = ({
         )}
 
         {/* Workspace Selector */}
-        {workspaces.length > 0 && (
-          <div className="hidden sm:block ml-2 border-l border-white/10 pl-3">
-            <WorkspaceSelector
-              workspaces={workspaces}
-              activeWorkspaceId={activeWorkspaceId}
-              onSelectWorkspace={onSelectWorkspace}
-            />
-          </div>
-        )}
+        <div className="hidden sm:block ml-2 border-l border-white/10 pl-3">
+          <WorkspaceSelector
+            workspaces={workspaces}
+            activeWorkspaceId={activeWorkspaceId}
+            onSelectWorkspace={onSelectWorkspace}
+            onOpenNewWorkspaceModal={onOpenNewWorkspaceModal}
+          />
+        </div>
       </div>
 
       {/* Right Controls */}

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useState, useMemo, useCallback } from 'react';
 
 export type ThemeMode = 'pitch-black' | 'dark' | 'light';
 
@@ -98,7 +98,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
-  const setTheme = (newTheme: ThemeMode) => {
+  const setTheme = useCallback((newTheme: ThemeMode) => {
     setThemeState(newTheme);
     applyThemeToDocument(newTheme);
     try {
@@ -106,14 +106,14 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch {
       // localStorage may fail in restricted privacy modes
     }
-  };
+  }, []);
 
-  const cycleTheme = () => {
+  const cycleTheme = useCallback(() => {
     const order: ThemeMode[] = ['pitch-black', 'dark', 'light'];
     const currentIndex = order.indexOf(theme);
     const nextTheme = order[(currentIndex + 1) % order.length];
     setTheme(nextTheme);
-  };
+  }, [theme, setTheme]);
 
   const value = useMemo(
     () => ({
@@ -122,7 +122,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       cycleTheme,
       themes: THEME_LIST
     }),
-    [theme]
+    [theme, setTheme, cycleTheme]
   );
 
   return (

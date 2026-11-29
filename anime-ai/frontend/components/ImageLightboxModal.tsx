@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 import React, { useState, useEffect } from 'react';
 import { Download, X, ZoomIn, ZoomOut, RotateCcw, Info, Sparkles, Copy, Check } from 'lucide-react';
 

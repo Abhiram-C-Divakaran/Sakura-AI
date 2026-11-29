@@ -20,32 +20,37 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   const [copied, setCopied] = useState(false);
   const [shareUrl, setShareUrl] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const createShare = React.useCallback(async () => {
+    if (!chatId) return;
+    try {
+      setLoading(true);
+      setError(null);
+      setShareUrl('');
+      const res = await authFetch(`${apiBase}/api/v1/conversations/${chatId}/share`, {
+        method: 'POST'
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({ detail: 'Failed to generate share link.' }));
+        throw new Error(errData.detail || 'Failed to generate share link.');
+      }
+      const data = await res.json();
+      const fullUrl = typeof window !== 'undefined'
+        ? `${window.location.origin}${data.share_url}`
+        : data.share_url;
+      setShareUrl(fullUrl);
+    } catch (err: any) {
+      setError(err.message || 'Unable to create share snapshot. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, [chatId, apiBase]);
 
   useEffect(() => {
     if (!isOpen || !chatId) return;
-    const createShare = async () => {
-      try {
-        setLoading(true);
-        const res = await authFetch(`${apiBase}/api/v1/conversations/${chatId}/share`, {
-          method: 'POST'
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const fullUrl = typeof window !== 'undefined' 
-            ? `${window.location.origin}${data.share_url}` 
-            : data.share_url;
-          setShareUrl(fullUrl);
-        } else {
-          setShareUrl(typeof window !== 'undefined' ? `${window.location.origin}/share/${chatId}` : `/share/${chatId}`);
-        }
-      } catch (err) {
-        setShareUrl(typeof window !== 'undefined' ? `${window.location.origin}/share/${chatId}` : `/share/${chatId}`);
-      } finally {
-        setLoading(false);
-      }
-    };
     createShare();
-  }, [isOpen, chatId, apiBase]);
+  }, [isOpen, chatId, createShare]);
 
   if (!isOpen) return null;
 
@@ -64,7 +69,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
     >
       <div className="bg-[#242424] border border-[#3A3A3A] rounded-2xl w-full max-w-md shadow-2xl p-5 flex flex-col gap-4 text-white">
         <div className="flex items-center justify-between">
-          <h3 className="text-[16px] font-semibold text-white truncate">Share link to chat</h3>
+          <h3 className="text-[16px] font-semibold text-white truncate">Share link to &ldquo;{chatTitle}&rdquo;</h3>
           <button
             onClick={onClose}
             className="p-1 text-[#888888] hover:text-white hover:bg-[#333333] rounded-lg transition-colors cursor-pointer"
@@ -77,25 +82,38 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           Messages you send after creating this link will not be shared. Anyone with the link will be able to view this conversation snapshot.
         </p>
 
-        <div className="flex items-center gap-2 bg-[#171717] border border-[#333333] rounded-xl p-1.5 pl-3">
-          <input
-            type="text"
-            readOnly
-            value={loading ? 'Generating secure share link...' : shareUrl}
-            className="bg-transparent text-[13px] text-[#CCCCCC] w-full focus:outline-none truncate font-mono select-all"
-          />
-          <button
-            onClick={handleCopy}
-            disabled={loading}
-            className={`px-3.5 py-1.5 rounded-lg text-[12.5px] font-medium transition-colors cursor-pointer flex-shrink-0 disabled:opacity-50 ${
-              copied
-                ? 'bg-[#35D0BA] text-black font-semibold'
-                : 'bg-white text-black hover:bg-[#EAEAEA]'
-            }`}
-          >
-            {copied ? 'Copied!' : 'Copy link'}
-          </button>
-        </div>
+        {error ? (
+          <div className="flex items-center justify-between gap-2 bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 text-xs text-rose-300">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={createShare}
+              className="px-3 py-1 rounded-lg bg-white text-black font-medium shrink-0"
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 bg-[#171717] border border-[#333333] rounded-xl p-1.5 pl-3">
+            <input
+              type="text"
+              readOnly
+              value={loading ? 'Generating secure share link...' : shareUrl}
+              className="bg-transparent text-[13px] text-[#CCCCCC] w-full focus:outline-none truncate font-mono select-all"
+            />
+            <button
+              onClick={handleCopy}
+              disabled={loading || !shareUrl}
+              className={`px-3.5 py-1.5 rounded-lg text-[12.5px] font-medium transition-colors cursor-pointer flex-shrink-0 disabled:opacity-50 ${
+                copied
+                  ? 'bg-[#35D0BA] text-black font-semibold'
+                  : 'bg-white text-black hover:bg-[#EAEAEA]'
+              }`}
+            >
+              {copied ? 'Copied!' : 'Copy link'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -168,6 +186,12 @@ export const RenameModal: React.FC<RenameModalProps> = ({
   currentTitle
 }) => {
   const [title, setTitle] = useState(currentTitle);
+
+  useEffect(() => {
+    if (isOpen) {
+      setTitle(currentTitle);
+    }
+  }, [currentTitle, isOpen]);
 
   if (!isOpen) return null;
 

@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
-  Compass, Check, Settings, ExternalLink, ShieldCheck, 
-  Code2, Database, Globe, Image, Mic, FileSearch, Loader2, Sparkles, AlertCircle
+  Compass, Settings, ShieldCheck, 
+  Code2, Database, Globe, Image as ImageIcon, Mic, FileSearch, Loader2, Sparkles
 } from 'lucide-react';
 import { ConnectAppsModal } from './ConnectAppsModal';
 import { authFetch } from '../lib/auth';
@@ -75,7 +75,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
   const [loading, setLoading] = useState(true);
   const [isConnectModalOpen, setIsConnectModalOpen] = useState(false);
 
-  const fetchStatusAndCapabilities = async () => {
+  const fetchStatusAndCapabilities = useCallback(async () => {
     try {
       setLoading(true);
       const [intRes, capRes] = await Promise.all([
@@ -97,11 +97,11 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [apiBase]);
 
   useEffect(() => {
     fetchStatusAndCapabilities();
-  }, [apiBase]);
+  }, [fetchStatusAndCapabilities]);
 
   // Derive truthful engine attributes from live backend capability response
   const sub = capabilities?.subsystems;
@@ -132,11 +132,11 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
       id: 'image_gen',
       name: 'Multimodal Image & Lineage Engine',
       category: 'Visual AI',
-      description: 'High-fidelity Pollinations Flux neural rendering, multi-turn editing lineage tree, and resolution upscaling.',
+      description: 'Pollinations Flux text-to-image rendering and prompt-lineage variations persisted to your Library.',
       status: sub?.image_gen?.status === 'AVAILABLE' ? 'Active' : 'Unavailable',
       statusLevel: sub?.image_gen?.status || 'UNKNOWN',
       isVerified: false,
-      icon: <Image className="w-5 h-5 text-purple-400" />
+      icon: <ImageIcon className="w-5 h-5 text-purple-400" />
     },
     {
       id: 'rag_engine',
@@ -281,13 +281,15 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                             ? 'bg-white/[0.04] text-[#888888] border-white/[0.08]'
                             : item.connected
                             ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            : item.state === 'ERROR'
+                            ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
                             : item.state === 'DISCONNECTED'
                             ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                             : 'bg-white/[0.04] text-[#666666] border-white/[0.06]'
                         }`}>
                           {!isSupported
                             ? 'COMING SOON'
-                            : (item.connected ? 'CONNECTED' : (item.state === 'DISCONNECTED' ? 'DISCONNECTED' : 'NOT CONFIGURED'))}
+                            : (item.connected ? 'CONNECTED' : (item.state === 'ERROR' ? 'AUTH ERROR' : (item.state === 'DISCONNECTED' ? 'DISCONNECTED' : 'NOT CONFIGURED')))}
                         </span>
                       </div>
                       <p className="text-[12px] text-[#888888] line-clamp-2 leading-relaxed mb-4">

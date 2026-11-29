@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { authFetch } from '../lib/auth';
 import { API_BASE } from '../lib/api';
 
@@ -7,6 +7,7 @@ export interface AppConnector {
   name: string;
   category: string;
   description: string;
+  setupHint: string;
   iconSvg: JSX.Element;
   connected: boolean;
   state?: 'NOT_CONFIGURED' | 'DISCONNECTED' | 'AUTHORIZING' | 'CONNECTED' | 'ERROR';
@@ -20,7 +21,8 @@ const DEFAULT_CONNECTORS: AppConnector[] = [
     id: 'github',
     name: 'GitHub',
     category: 'Development',
-    description: 'Sync repositories, inspect pull requests, and commit code directly.',
+    description: 'Sync repositories, clone private repos, and push branches from Sakura Code.',
+    setupHint: 'Create a Personal Access Token (classic repo scope or fine-grained Contents read/write).',
     connected: false,
     state: 'NOT_CONFIGURED',
     is_implemented: true,
@@ -35,9 +37,11 @@ const DEFAULT_CONNECTORS: AppConnector[] = [
     id: 'google_drive',
     name: 'Google Drive',
     category: 'Productivity',
-    description: 'Access Docs, Sheets, Presentations, and cloud storage files.',
+    description: 'Search and inspect Google Docs, Sheets, Slides, and Drive files.',
+    setupHint: 'Provide a Google OAuth 2.0 access token with drive.readonly scope (plus optional refresh token).',
     connected: false,
     state: 'NOT_CONFIGURED',
+    is_implemented: true,
     iconSvg: (
       <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         <path d="M12 2v20" />
@@ -49,9 +53,11 @@ const DEFAULT_CONNECTORS: AppConnector[] = [
     id: 'notion',
     name: 'Notion',
     category: 'Knowledge',
-    description: 'Search pages, retrieve database rows, and sync meeting notes.',
+    description: 'Search workspace pages and databases shared with your Notion integration.',
+    setupHint: 'Create an Internal Integration at notion.so/my-integrations and paste the secret token.',
     connected: false,
     state: 'NOT_CONFIGURED',
+    is_implemented: true,
     iconSvg: (
       <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         <path d="M4 4v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2Z" />
@@ -65,9 +71,11 @@ const DEFAULT_CONNECTORS: AppConnector[] = [
     id: 'slack',
     name: 'Slack',
     category: 'Communication',
-    description: 'Read channels, synthesize threads, and post automated digests.',
+    description: 'Verify Slack workspace identity and browse accessible channels.',
+    setupHint: 'Provide a Slack Bot (xoxb-) or User OAuth token with channels:read scope.',
     connected: false,
     state: 'NOT_CONFIGURED',
+    is_implemented: true,
     iconSvg: (
       <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         <rect width="3" height="8" x="13" y="2" rx="1.5" />
@@ -81,9 +89,11 @@ const DEFAULT_CONNECTORS: AppConnector[] = [
     id: 'postgres',
     name: 'PostgreSQL',
     category: 'Database',
-    description: 'Execute analytical read queries and inspect table schemas live.',
+    description: 'Inspect external database schemas and run read-only analytical SELECT queries.',
+    setupHint: 'Connect a public external PostgreSQL host (enforces read-only transactions and 5s statement timeout).',
     connected: false,
     state: 'NOT_CONFIGURED',
+    is_implemented: true,
     iconSvg: (
       <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         <ellipse cx="12" cy="5" rx="9" ry="3" />
@@ -94,11 +104,13 @@ const DEFAULT_CONNECTORS: AppConnector[] = [
   },
   {
     id: 'jira',
-    name: 'Jira / Linear',
+    name: 'Jira',
     category: 'Project Tracking',
-    description: 'Track roadmap tickets, backlog tasks, and sprint statuses.',
+    description: 'Search Jira Cloud issues, statuses, and sprint backlogs via REST API v3.',
+    setupHint: 'Enter your HTTPS Atlassian site URL, Atlassian account email, and API token.',
     connected: false,
     state: 'NOT_CONFIGURED',
+    is_implemented: true,
     iconSvg: (
       <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         <path d="M12 2v20" />
@@ -121,137 +133,199 @@ export const ConnectAppsModal: React.FC<ConnectAppsModalProps> = ({
 }) => {
   const [connectors, setConnectors] = useState<AppConnector[]>(DEFAULT_CONNECTORS);
   const [loading, setLoading] = useState(false);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+
+  const fetchStatuses = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await authFetch(`${apiBase}/api/v1/integrations`);
+      if (res.ok) {
+        const data = await res.json();
+        const statusMap = new Map<string, any>();
+        data.forEach((item: any) => statusMap.set(item.id, item));
+
+        setConnectors(prev =>
+          prev.map(c => {
+            const item = statusMap.get(c.id);
+            if (!item) return c;
+            return {
+              ...c,
+              connected: Boolean(item.connected),
+              state: item.state,
+              account_name: item.account_name,
+              capabilities: item.capabilities || [],
+              is_implemented: item.is_implemented !== undefined ? Boolean(item.is_implemented) : c.is_implemented
+            };
+          })
+        );
+      }
+    } catch (err) {
+      console.error('Failed to fetch connector statuses:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [apiBase]);
 
   useEffect(() => {
     if (!isOpen) return;
-
-    const fetchStatuses = async () => {
-      try {
-        setLoading(true);
-        setErrorMessage(null);
-        const res = await authFetch(`${apiBase}/api/v1/integrations`);
-        if (res.ok) {
-          const data = await res.json();
-          const statusMap = new Map<string, any>();
-          data.forEach((item: any) => {
-            statusMap.set(item.id, item);
-          });
-
-          setConnectors((prev) =>
-            prev.map((c) => {
-              const item = statusMap.get(c.id);
-              if (item) {
-                return {
-                  ...c,
-                  connected: Boolean(item.connected),
-                  state: item.state,
-                  account_name: item.account_name,
-                  capabilities: item.capabilities || [],
-                  is_implemented: item.is_implemented !== undefined ? Boolean(item.is_implemented) : c.is_implemented
-                };
-              }
-              return c;
-            })
-          );
-        }
-      } catch (err) {
-        console.error('Failed to fetch connector statuses:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setExpandedId(null);
+    setFormValues({});
     fetchStatuses();
-  }, [isOpen, apiBase]);
+  }, [isOpen, fetchStatuses]);
 
   if (!isOpen) return null;
 
-  const toggleConnect = async (c: AppConnector) => {
-    setActionInProgress(c.id);
+  const openConfigForm = (c: AppConnector) => {
     setErrorMessage(null);
-    const willConnect = !c.connected;
-
-    if (willConnect && !c.is_implemented) {
-      setErrorMessage(`${c.name} connector is coming soon and cannot be configured yet.`);
-      setActionInProgress(null);
+    setNoticeMessage(null);
+    if (expandedId === c.id) {
+      setExpandedId(null);
       return;
     }
+    setExpandedId(c.id);
+    setFormValues({
+      port: '5432',
+      sslmode: 'require'
+    });
+  };
 
-    let tokenToSubmit: string | undefined = undefined;
+  const setField = (key: string, val: string) => {
+    setFormValues(prev => ({ ...prev, [key]: val }));
+  };
 
-    if (willConnect) {
-      if (c.id === 'github') {
-        const input = window.prompt(
-          'Connect GitHub to Sakura AI:\n\nEnter your GitHub Personal Access Token (classic with "repo" scope or fine-grained token with repository read/write access):'
-        );
-        if (!input || !input.trim()) {
-          setActionInProgress(null);
-          return;
-        }
-        tokenToSubmit = input.trim();
+  const handleConnectSubmit = async (e: React.FormEvent, c: AppConnector) => {
+    e.preventDefault();
+    setActionInProgress(c.id);
+    setErrorMessage(null);
+    setNoticeMessage(null);
+
+    const payload: Record<string, any> = {};
+    if (c.id === 'github' || c.id === 'notion') {
+      payload.access_token = (formValues.access_token || '').trim();
+    } else if (c.id === 'google_drive' || c.id === 'slack') {
+      payload.access_token = (formValues.access_token || '').trim();
+      if ((formValues.refresh_token || '').trim()) {
+        payload.refresh_token = formValues.refresh_token.trim();
+      }
+    } else if (c.id === 'jira') {
+      payload.site_url = (formValues.site_url || '').trim();
+      payload.email = (formValues.email || '').trim();
+      payload.api_token = (formValues.api_token || '').trim();
+    } else if (c.id === 'postgres') {
+      if ((formValues.connection_uri || '').trim()) {
+        payload.connection_uri = formValues.connection_uri.trim();
+      } else {
+        payload.host = (formValues.host || '').trim();
+        payload.port = Number(formValues.port || '5432');
+        payload.database = (formValues.database || '').trim();
+        payload.username = (formValues.username || '').trim();
+        payload.password = formValues.password || '';
+        payload.sslmode = formValues.sslmode || 'require';
       }
     }
 
     try {
-      if (willConnect) {
-        const payload: Record<string, any> = {
-          account_name: `${c.name} Workspace`
-        };
-        if (tokenToSubmit) {
-          payload.access_token = tokenToSubmit;
-        }
+      const res = await authFetch(`${apiBase}/api/v1/integrations/${c.id}/connect`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
 
-        const res = await authFetch(`${apiBase}/api/v1/integrations/${c.id}/connect`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify(payload)
-        });
-
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({ detail: 'Failed to authenticate integration.' }));
-          throw new Error(errData.detail || 'Connection failed.');
-        }
-
-        const updated = await res.json();
-        setConnectors((prev) =>
-          prev.map((item) =>
-            item.id === c.id
-              ? {
-                  ...item,
-                  connected: Boolean(updated.connected),
-                  state: updated.state,
-                  account_name: updated.account_name
-                }
-              : item
-          )
-        );
-      } else {
-        const res = await authFetch(`${apiBase}/api/v1/integrations/${c.id}/disconnect`, {
-          method: 'POST'
-        });
-        if (res.ok) {
-          const updated = await res.json();
-          setConnectors((prev) =>
-            prev.map((item) =>
-              item.id === c.id
-                ? {
-                    ...item,
-                    connected: false,
-                    state: updated.state,
-                    account_name: null
-                  }
-                : item
-            )
-          );
-        }
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({ detail: 'Failed to authenticate integration.' }));
+        throw new Error(errData.detail || 'Connection failed.');
       }
+
+      const updated = await res.json();
+      setConnectors(prev =>
+        prev.map(item =>
+          item.id === c.id
+            ? {
+                ...item,
+                connected: Boolean(updated.connected),
+                state: updated.state,
+                account_name: updated.account_name
+              }
+            : item
+        )
+      );
+      setFormValues({});
+      setExpandedId(null);
+      setNoticeMessage(`${c.name} verified and encrypted successfully.`);
     } catch (err: any) {
-      console.error('Failed to toggle connection on backend:', err);
-      setErrorMessage(err.message || 'Action failed');
+      setErrorMessage(err.message || 'Connection failed.');
+    } finally {
+      setActionInProgress(null);
+    }
+  };
+
+  const handleDisconnect = async (c: AppConnector) => {
+    setActionInProgress(c.id);
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    try {
+      const res = await authFetch(`${apiBase}/api/v1/integrations/${c.id}/disconnect`, {
+        method: 'POST'
+      });
+      if (!res.ok) {
+        throw new Error(`Failed to disconnect ${c.name}.`);
+      }
+      const updated = await res.json();
+      setConnectors(prev =>
+        prev.map(item =>
+          item.id === c.id
+            ? {
+                ...item,
+                connected: false,
+                state: updated.state,
+                account_name: null
+              }
+            : item
+        )
+      );
+      setNoticeMessage(`${c.name} disconnected and stored credentials wiped.`);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Disconnect failed.');
+    } finally {
+      setActionInProgress(null);
+    }
+  };
+
+  const handleRevalidate = async (c: AppConnector) => {
+    setActionInProgress(c.id);
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    try {
+      const res = await authFetch(`${apiBase}/api/v1/integrations/${c.id}/revalidate`, {
+        method: 'POST'
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({ detail: 'Verification failed.' }));
+        await fetchStatuses();
+        throw new Error(errData.detail || 'Verification failed.');
+      }
+      const updated = await res.json();
+      setConnectors(prev =>
+        prev.map(item =>
+          item.id === c.id
+            ? {
+                ...item,
+                connected: Boolean(updated.connected),
+                state: updated.state,
+                account_name: updated.account_name
+              }
+            : item
+        )
+      );
+      setNoticeMessage(`${c.name} connection verified (${updated.account_name || 'OK'}).`);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Verification failed.');
     } finally {
       setActionInProgress(null);
     }
@@ -264,7 +338,7 @@ export const ConnectAppsModal: React.FC<ConnectAppsModalProps> = ({
       aria-labelledby="connect-apps-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150"
     >
-      <div className="bg-[#1C1C1C] border border-[#333333] rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+      <div className="bg-[#1C1C1C] border border-[#333333] rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
         {/* Header */}
         <div className="p-4 border-b border-[#2C2C2C] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -278,14 +352,15 @@ export const ConnectAppsModal: React.FC<ConnectAppsModalProps> = ({
             </div>
             <div>
               <h3 id="connect-apps-title" className="text-[15px] font-semibold text-white">
-                Connect External Apps & Skills
+                Connect External Apps &amp; Services
               </h3>
               <p className="text-[11.5px] text-[#888888]">
-                Grant Sakura AI permission to pull data from your integrated services
+                Credentials are live-verified against upstream providers and encrypted at rest
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 text-[#888888] hover:text-white hover:bg-[#2A2A2A] rounded-lg transition-colors cursor-pointer"
             aria-label="Close connect apps modal"
@@ -295,78 +370,233 @@ export const ConnectAppsModal: React.FC<ConnectAppsModalProps> = ({
         </div>
 
         {errorMessage && (
-          <div className="mx-4 mt-3 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-[12px] flex items-center gap-2">
-            <span>⚠ {errorMessage}</span>
+          <div className="mx-4 mt-3 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-[12px]">
+            ⚠ {errorMessage}
+          </div>
+        )}
+
+        {noticeMessage && (
+          <div className="mx-4 mt-3 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-300 text-[12px]">
+            ✓ {noticeMessage}
           </div>
         )}
 
         {/* Connectors List */}
         <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-          {connectors.map((c) => (
-            <div
-              key={c.id}
-              className="flex items-center justify-between p-3 bg-[#222222] border border-[#2E2E2E] rounded-xl hover:border-[#3E3E3E] transition-colors"
-            >
-              <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                <div className="w-10 h-10 rounded-xl bg-[#181818] border border-[#333333] flex items-center justify-center flex-shrink-0 text-white">
-                  {c.iconSvg}
-                </div>
-                <div className="flex flex-col min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[13.5px] font-medium text-white">{c.name}</span>
-                    <span className="text-[10px] font-mono text-[#777777] bg-[#161616] px-1.5 py-0.5 rounded border border-[#2A2A2A]">
-                      {c.category}
-                    </span>
-                    {c.connected && c.account_name && (
-                      <span className="text-[10.5px] font-mono text-[#35D0BA] bg-[#1C2C26] px-1.5 py-0.5 rounded border border-[#35D0BA]/20">
-                        @{c.account_name}
+          {loading && (
+            <div className="text-center text-xs text-neutral-400 py-4">Loading connector statuses...</div>
+          )}
+          {connectors.map(c => {
+            const isExpanded = expandedId === c.id;
+            const busy = actionInProgress === c.id;
+            return (
+              <div
+                key={c.id}
+                className="bg-[#222222] border border-[#2E2E2E] rounded-xl overflow-hidden transition-colors"
+              >
+                <div className="flex items-center justify-between p-3.5 gap-3">
+                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                    <div className="w-10 h-10 rounded-xl bg-[#181818] border border-[#333333] flex items-center justify-center flex-shrink-0 text-white">
+                      {c.iconSvg}
+                    </div>
+                    <div className="flex flex-col min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[13.5px] font-medium text-white">{c.name}</span>
+                        <span className="text-[10px] font-mono text-[#777777] bg-[#161616] px-1.5 py-0.5 rounded border border-[#2A2A2A]">
+                          {c.category}
+                        </span>
+                        {c.connected && c.account_name && (
+                          <span className="text-[10.5px] font-mono text-[#35D0BA] bg-[#1C2C26] px-1.5 py-0.5 rounded border border-[#35D0BA]/20 truncate max-w-[200px]">
+                            {c.account_name}
+                          </span>
+                        )}
+                        {!c.connected && c.state === 'ERROR' && (
+                          <span className="text-[10px] font-mono text-rose-300 bg-rose-950/40 px-1.5 py-0.5 rounded border border-rose-500/30">
+                            TOKEN REVOKED / ERROR
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11.5px] text-[#999999] truncate mt-0.5">
+                        {c.description}
                       </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {c.connected ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleRevalidate(c)}
+                          className="px-2.5 py-1.5 text-[11.5px] font-medium rounded-lg bg-[#1C2C26] text-[#35D0BA] border border-[#35D0BA]/30 hover:bg-[#223930] transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {busy ? 'Checking...' : 'Verify'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleDisconnect(c)}
+                          className="px-2.5 py-1.5 text-[11.5px] font-medium rounded-lg bg-[#2A1E20] text-rose-300 border border-rose-500/25 hover:bg-[#362226] transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          Disconnect
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => openConfigForm(c)}
+                        className="px-3 py-1.5 text-[12px] font-medium rounded-lg bg-[#2A2A2A] text-white border border-[#3A3A3A] hover:bg-[#343434] transition-colors cursor-pointer"
+                      >
+                        {isExpanded ? 'Close' : c.state === 'ERROR' ? 'Reconnect' : 'Configure'}
+                      </button>
                     )}
                   </div>
-                  <span className="text-[11.5px] text-[#999999] truncate mt-0.5">
-                    {c.description}
-                  </span>
                 </div>
-              </div>
 
-              {!c.is_implemented ? (
-                <button
-                  type="button"
-                  disabled
-                  className="ml-4 px-3 py-1.5 text-[12px] font-medium rounded-lg bg-[#202020] text-[#666666] border border-[#2A2A2A] cursor-not-allowed flex-shrink-0"
-                >
-                  Coming Soon
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={actionInProgress === c.id}
-                  onClick={() => toggleConnect(c)}
-                  className={`ml-4 px-3 py-1.5 text-[12px] font-medium rounded-lg transition-all cursor-pointer flex-shrink-0 ${
-                    c.connected
-                      ? 'bg-[#1C2C26] text-[#35D0BA] border border-[#35D0BA]/30 hover:bg-[#223930]'
-                      : c.state === 'NOT_CONFIGURED'
-                      ? 'bg-[#252525] text-[#AAAAAA] border border-[#353535] hover:bg-[#303030]'
-                      : 'bg-[#2A2A2A] text-white border border-[#383838] hover:bg-[#333333]'
-                  }`}
-                >
-                  {actionInProgress === c.id 
-                    ? 'Updating...' 
-                    : c.connected 
-                    ? 'Connected ✓' 
-                    : (c.state === 'NOT_CONFIGURED' ? 'Setup' : 'Connect')}
-                </button>
-              )}
-            </div>
-          ))}
+                {isExpanded && !c.connected && (
+                  <form
+                    onSubmit={e => handleConnectSubmit(e, c)}
+                    className="px-4 pb-4 pt-3 border-t border-[#2E2E2E] bg-[#191919] space-y-3"
+                  >
+                    <p className="text-[11.5px] text-[#A0A0A0]">{c.setupHint}</p>
+
+                    {(c.id === 'github' || c.id === 'notion') && (
+                      <input
+                        type="password"
+                        required
+                        value={formValues.access_token || ''}
+                        onChange={e => setField('access_token', e.target.value)}
+                        placeholder={c.id === 'github' ? 'ghp_... or github_pat_...' : 'ntn_... or secret_...'}
+                        className="w-full bg-[#111111] border border-[#333333] rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#35D0BA]"
+                      />
+                    )}
+
+                    {(c.id === 'google_drive' || c.id === 'slack') && (
+                      <div className="space-y-2">
+                        <input
+                          type="password"
+                          required={!formValues.refresh_token}
+                          value={formValues.access_token || ''}
+                          onChange={e => setField('access_token', e.target.value)}
+                          placeholder={c.id === 'slack' ? 'Slack OAuth Token (xoxb-... or xoxp-...)' : 'Google OAuth Access Token (ya29...)'}
+                          className="w-full bg-[#111111] border border-[#333333] rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#35D0BA]"
+                        />
+                        <input
+                          type="password"
+                          value={formValues.refresh_token || ''}
+                          onChange={e => setField('refresh_token', e.target.value)}
+                          placeholder="Optional OAuth Refresh Token (for automatic renewal)"
+                          className="w-full bg-[#111111] border border-[#333333] rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#35D0BA]"
+                        />
+                      </div>
+                    )}
+
+                    {c.id === 'jira' && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input
+                          type="url"
+                          required
+                          value={formValues.site_url || ''}
+                          onChange={e => setField('site_url', e.target.value)}
+                          placeholder="https://your-org.atlassian.net"
+                          className="sm:col-span-2 bg-[#111111] border border-[#333333] rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#35D0BA]"
+                        />
+                        <input
+                          type="email"
+                          required
+                          value={formValues.email || ''}
+                          onChange={e => setField('email', e.target.value)}
+                          placeholder="you@company.com"
+                          className="bg-[#111111] border border-[#333333] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#35D0BA]"
+                        />
+                        <input
+                          type="password"
+                          required
+                          value={formValues.api_token || ''}
+                          onChange={e => setField('api_token', e.target.value)}
+                          placeholder="Atlassian API Token"
+                          className="bg-[#111111] border border-[#333333] rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#35D0BA]"
+                        />
+                      </div>
+                    )}
+
+                    {c.id === 'postgres' && (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          required
+                          value={formValues.host || ''}
+                          onChange={e => setField('host', e.target.value)}
+                          placeholder="db.example.com"
+                          className="sm:col-span-2 bg-[#111111] border border-[#333333] rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#35D0BA]"
+                        />
+                        <input
+                          type="number"
+                          required
+                          value={formValues.port || '5432'}
+                          onChange={e => setField('port', e.target.value)}
+                          placeholder="5432"
+                          className="bg-[#111111] border border-[#333333] rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#35D0BA]"
+                        />
+                        <input
+                          type="text"
+                          required
+                          value={formValues.database || ''}
+                          onChange={e => setField('database', e.target.value)}
+                          placeholder="Database name"
+                          className="bg-[#111111] border border-[#333333] rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#35D0BA]"
+                        />
+                        <input
+                          type="text"
+                          required
+                          value={formValues.username || ''}
+                          onChange={e => setField('username', e.target.value)}
+                          placeholder="Read-only username"
+                          className="bg-[#111111] border border-[#333333] rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#35D0BA]"
+                        />
+                        <input
+                          type="password"
+                          required
+                          value={formValues.password || ''}
+                          onChange={e => setField('password', e.target.value)}
+                          placeholder="Password"
+                          className="bg-[#111111] border border-[#333333] rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#35D0BA]"
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedId(null)}
+                        className="px-3 py-1.5 rounded-lg text-xs text-[#AAAAAA] hover:text-white"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="px-3.5 py-1.5 rounded-lg bg-[#35D0BA] hover:bg-[#2bb8a4] text-black font-semibold text-xs transition-colors disabled:opacity-50"
+                      >
+                        {busy ? 'Validating...' : `Verify & Connect ${c.name}`}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         {/* Footer */}
         <div className="p-3.5 border-t border-[#2C2C2C] bg-[#191919] flex items-center justify-between">
           <span className="text-[11px] text-[#666666]">
-            Credentials and tokens are encrypted and isolated per user session.
+            Secrets are encrypted with Fernet AES-128-CBC + HMAC and isolated per user.
           </span>
           <button
+            type="button"
             onClick={onClose}
             className="px-4 py-1.5 rounded-lg bg-[#2A2A2A] hover:bg-[#333333] text-white text-[12.5px] font-medium transition-colors cursor-pointer"
           >

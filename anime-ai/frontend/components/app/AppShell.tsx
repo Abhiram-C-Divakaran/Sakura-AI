@@ -7,7 +7,9 @@ import { LibraryView } from '../LibraryView';
 import { ProjectsView } from '../ProjectsView';
 import { ScheduledView } from '../ScheduledView';
 import { PluginsView } from '../PluginsView';
-import { ShareModal, DeleteConfirmModal } from '../ChatModals';
+import { ShareModal, DeleteConfirmModal, RenameModal } from '../ChatModals';
+import { AccountSettingsModal } from '../AccountSettingsModal';
+import { CreateWorkspaceModal } from '../coding/CreateWorkspaceModal';
 import { ImageLightboxModal, ImageMetadata } from '../ImageLightboxModal';
 import { ConversationFilesSheet } from '../ConversationFilesSheet';
 import { SearchModal } from '../SearchModal';
@@ -32,9 +34,12 @@ export const AppShell: React.FC<AppShellProps> = ({ currentUser, onLogout }) => 
   // Modals state
   const [shareModalChat, setShareModalChat] = useState<{ id: string; title: string } | null>(null);
   const [deleteModalChat, setDeleteModalChat] = useState<{ id: string; title: string } | null>(null);
+  const [renameModalChat, setRenameModalChat] = useState<{ id: string; title: string } | null>(null);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showCreateWorkspaceModal, setShowCreateWorkspaceModal] = useState(false);
   const [showFilesSheet, setShowFilesSheet] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery] = useState('');
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
 
   // Lightbox
@@ -59,11 +64,12 @@ export const AppShell: React.FC<AppShellProps> = ({ currentUser, onLogout }) => 
     streamingResponse,
     streamingProvider,
     loadingResponse,
+    streamError,
+    clearStreamError,
     feedbackState,
     codingTasks,
     activeCodingTask,
     cancelCodingTask,
-    fetchConversations,
     selectConversation,
     createNewConversation,
     sendMessage,
@@ -77,7 +83,7 @@ export const AppShell: React.FC<AppShellProps> = ({ currentUser, onLogout }) => 
 
   const { capabilities } = useCapabilities();
   const { tasks, cancelTask, retryTask, clearCompleted, setTasks } = useTasks();
-  const { workspaces, activeWorkspaceId, selectWorkspace } = useWorkspace();
+  const { workspaces, activeWorkspaceId, selectWorkspace, createWorkspace } = useWorkspace();
 
   // Realtime WebSocket integration
   useRealtime({
@@ -146,10 +152,7 @@ export const AppShell: React.FC<AppShellProps> = ({ currentUser, onLogout }) => 
         activeView={activeView}
         onSelectView={setActiveView}
         onPinConversation={(id, isPinned) => togglePin(id, isPinned)}
-        onRenameConversation={(id, currentTitle) => {
-          const newTitle = prompt('Rename conversation:', currentTitle);
-          if (newTitle && newTitle.trim()) renameConversation(id, newTitle.trim());
-        }}
+        onRenameConversation={(id, currentTitle) => setRenameModalChat({ id, title: currentTitle })}
         onDeleteConversation={(id, title) => setDeleteModalChat({ id, title })}
         onShareConversation={(id, title) => setShareModalChat({ id, title })}
         isMobile={isMobile}
@@ -165,6 +168,7 @@ export const AppShell: React.FC<AppShellProps> = ({ currentUser, onLogout }) => 
           workspaces={workspaces}
           activeWorkspaceId={activeWorkspaceId}
           onSelectWorkspace={selectWorkspace}
+          onOpenNewWorkspaceModal={() => setShowCreateWorkspaceModal(true)}
           capabilities={capabilities}
           rightPanelOpen={rightPanelOpen}
           onToggleRightPanel={() => setRightPanelOpen(!rightPanelOpen)}
@@ -172,6 +176,7 @@ export const AppShell: React.FC<AppShellProps> = ({ currentUser, onLogout }) => 
           onOpenFilesSheet={() => setShowFilesSheet(true)}
           currentUser={currentUser}
           onLogout={onLogout}
+          onOpenSettings={() => setShowSettingsModal(true)}
         />
 
         {/* Dynamic Center View */}
@@ -183,6 +188,8 @@ export const AppShell: React.FC<AppShellProps> = ({ currentUser, onLogout }) => 
                 streamingResponse={streamingResponse}
                 streamingProvider={streamingProvider}
                 loadingResponse={loadingResponse}
+                streamError={streamError}
+                onDismissStreamError={clearStreamError}
                 codingTasks={codingTasks}
                 activeCodingTask={activeCodingTask}
                 onCancelCodingTask={cancelCodingTask}
@@ -274,6 +281,30 @@ export const AppShell: React.FC<AppShellProps> = ({ currentUser, onLogout }) => 
         />
       )}
 
+      {renameModalChat && (
+        <RenameModal
+          isOpen={Boolean(renameModalChat)}
+          currentTitle={renameModalChat.title}
+          onSave={(newTitle) => {
+            renameConversation(renameModalChat.id, newTitle);
+            setRenameModalChat(null);
+          }}
+          onClose={() => setRenameModalChat(null)}
+        />
+      )}
+
+      <AccountSettingsModal
+        isOpen={showSettingsModal}
+        onClose={() => setShowSettingsModal(false)}
+        onLogout={onLogout}
+      />
+
+      <CreateWorkspaceModal
+        isOpen={showCreateWorkspaceModal}
+        onClose={() => setShowCreateWorkspaceModal(false)}
+        onCreateWorkspace={createWorkspace}
+      />
+
       {lightboxState.isOpen && (
         <ImageLightboxModal
           isOpen={lightboxState.isOpen}
@@ -289,9 +320,6 @@ export const AppShell: React.FC<AppShellProps> = ({ currentUser, onLogout }) => 
               tools: ['create_image'],
               attachments: lightboxState.metadata?.id ? [{ id: lightboxState.metadata.id, filename: lightboxState.metadata.filename || 'image.png', mime_type: 'image/png' }] : []
             });
-          }}
-          onEdit={() => {
-            setLightboxState(prev => ({ ...prev, isOpen: false }));
           }}
         />
       )}

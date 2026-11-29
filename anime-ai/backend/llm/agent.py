@@ -276,7 +276,8 @@ class Agent:
         conversation_id: Optional[Any] = None,
         intensity: str = "medium",
         enabled_tools: Optional[List[str]] = None,
-        attachments: Optional[List[Dict[str, Any]]] = None
+        attachments: Optional[List[Dict[str, Any]]] = None,
+        explicit_intent: Optional[str] = None,
     ):
         self.db = db
         self.user_id = user_id
@@ -287,6 +288,7 @@ class Agent:
         self.intensity = intensity.lower() if intensity else "medium"
         self.enabled_tools = enabled_tools or []
         self.attachments = attachments or []
+        self.explicit_intent = explicit_intent
         self.tool_results: List[Dict[str, Any]] = []
         self.pending_image_markdowns: List[str] = []
 
@@ -679,7 +681,7 @@ class Agent:
         """
         from ml_pipeline import IntentClassifier
         from llm.router import PrivateModelUnavailableError
-        intent = IntentClassifier().classify(user_message)
+        intent = (self.explicit_intent or "").strip() or IntentClassifier().classify(user_message)
         try:
             provider_name, provider = self.llm_router.get_provider(intent)
         except PrivateModelUnavailableError as e:
@@ -689,6 +691,17 @@ class Agent:
                     "Your message was not sent to any external cloud AI provider."
                 ),
                 "provider": "private_unavailable",
+                "error": str(e),
+            }
+            return
+        except RuntimeError as e:
+            if (not self.llm_router.is_private_intent(intent)) and os.getenv("SAKURA_ALLOW_MOCKS", "false").lower() == "true":
+                from llm.prompts.mock_generator import local_mock_response
+                yield {"token": local_mock_response(user_message), "provider": "fallback_mock"}
+                return
+            yield {
+                "token": "",
+                "provider": "unavailable",
                 "error": str(e),
             }
             return
@@ -747,12 +760,31 @@ class Agent:
                         Document.id == att_uuid,
                         Document.user_id == self.user_id
                     ).first()
-                    if doc and os.path.exists(doc.storage_path):
+                    if doc:
+                        preview = None
                         try:
-                            with open(doc.storage_path, "r", encoding="utf-8", errors="ignore") as f:
-                                preview = f.read(4000)
-                                attachment_snippets.append(f"=== ATTACHED FILE: {doc.filename} ===\n{preview}")
+                            from services.storage import (
+                                get_storage_backend,
+                                assert_user_storage_key,
+                                resolve_legacy_local_path,
+                            )
+                            if doc.storage_key:
+                                assert_user_storage_key(self.user_id, doc.storage_key)
+                                storage = get_storage_backend(getattr(doc, "storage_backend", "local"))
+                                if storage.exists(doc.storage_key):
+                                    raw_bytes = storage.get_bytes(doc.storage_key)
+                                    if raw_bytes:
+                                        preview = raw_bytes[:16000].decode("utf-8", errors="ignore")[:4000]
+                            if preview is None and doc.storage_path:
+                                safe_path = resolve_legacy_local_path(doc.storage_path)
+                                if os.path.exists(safe_path):
+                                    with open(safe_path, "r", encoding="utf-8", errors="ignore") as f:
+                                        preview = f.read(4000)
                         except Exception:
+                            preview = None
+                        if preview:
+                            attachment_snippets.append(f"=== ATTACHED FILE: {doc.filename} ===\n{preview}")
+                        else:
                             attachment_snippets.append(f"=== ATTACHED FILE: {doc.filename} (Available in Knowledge Base) ===")
             if attachment_snippets:
                 attachment_context = "\n\nUser Attached Documents for this query:\n" + "\n\n".join(attachment_snippets)

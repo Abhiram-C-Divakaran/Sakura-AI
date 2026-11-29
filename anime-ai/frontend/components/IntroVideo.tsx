@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 
 interface IntroVideoProps {
   onFinish?: () => void;
@@ -10,15 +10,17 @@ export const IntroVideo: React.FC<IntroVideoProps> = ({ onFinish }) => {
   const [isMuted, setIsMuted] = useState(false);
   const [progress, setProgress] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const dismissedRef = useRef(false);
 
-  const handleDismiss = () => {
-    if (isFading) return;
+  const handleDismiss = useCallback(() => {
+    if (dismissedRef.current) return;
+    dismissedRef.current = true;
     setIsFading(true);
     setTimeout(() => {
       setIsVisible(false);
       if (onFinish) onFinish();
     }, 650);
-  };
+  }, [onFinish]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -44,7 +46,7 @@ export const IntroVideo: React.FC<IntroVideoProps> = ({ onFinish }) => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [handleDismiss]);
 
   const toggleMute = (e: React.MouseEvent) => {
     e.stopPropagation();
