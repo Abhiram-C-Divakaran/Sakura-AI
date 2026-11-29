@@ -276,7 +276,8 @@ class Agent:
         conversation_id: Optional[Any] = None,
         intensity: str = "medium",
         enabled_tools: Optional[List[str]] = None,
-        attachments: Optional[List[Dict[str, Any]]] = None
+        attachments: Optional[List[Dict[str, Any]]] = None,
+        explicit_intent: Optional[str] = None,
     ):
         self.db = db
         self.user_id = user_id
@@ -287,6 +288,7 @@ class Agent:
         self.intensity = intensity.lower() if intensity else "medium"
         self.enabled_tools = enabled_tools or []
         self.attachments = attachments or []
+        self.explicit_intent = explicit_intent
         self.tool_results: List[Dict[str, Any]] = []
         self.pending_image_markdowns: List[str] = []
 
@@ -679,7 +681,7 @@ class Agent:
         """
         from ml_pipeline import IntentClassifier
         from llm.router import PrivateModelUnavailableError
-        intent = IntentClassifier().classify(user_message)
+        intent = (self.explicit_intent or "").strip() or IntentClassifier().classify(user_message)
         try:
             provider_name, provider = self.llm_router.get_provider(intent)
         except PrivateModelUnavailableError as e:
@@ -689,6 +691,17 @@ class Agent:
                     "Your message was not sent to any external cloud AI provider."
                 ),
                 "provider": "private_unavailable",
+                "error": str(e),
+            }
+            return
+        except RuntimeError as e:
+            if (not self.llm_router.is_private_intent(intent)) and os.getenv("SAKURA_ALLOW_MOCKS", "false").lower() == "true":
+                from llm.prompts.mock_generator import local_mock_response
+                yield {"token": local_mock_response(user_message), "provider": "fallback_mock"}
+                return
+            yield {
+                "token": "",
+                "provider": "unavailable",
                 "error": str(e),
             }
             return

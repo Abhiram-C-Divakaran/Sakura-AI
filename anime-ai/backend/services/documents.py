@@ -145,7 +145,7 @@ def enqueue_index(
     within the same database transaction.
     """
     doc = db.query(Document).filter(Document.id == doc_id, Document.user_id == user_id).first()
-    if not doc:
+    if not doc or getattr(doc, "deletion_status", None) == "DELETING":
         raise HTTPException(status_code=404, detail="Document not found")
 
     # Increment generation to invalidate any stale index workers
@@ -261,7 +261,7 @@ def remove_from_kb(doc_id: uuid.UUID, user_id: uuid.UUID, db: Session) -> Docume
     4. Requests cancellation of any queued or running index tasks for this document
     """
     doc = db.query(Document).filter(Document.id == doc_id, Document.user_id == user_id).first()
-    if not doc:
+    if not doc or getattr(doc, "deletion_status", None) == "DELETING":
         raise HTTPException(status_code=404, detail="Document not found")
 
     # Increment generation
@@ -1903,7 +1903,7 @@ def get_document_content(doc_id: uuid.UUID, user_id: uuid.UUID, db: Session) -> 
     Reads text content safely from StorageBackend for preview.
     """
     doc = db.query(Document).filter(Document.id == doc_id, Document.user_id == user_id).first()
-    if not doc:
+    if not doc or getattr(doc, "deletion_status", None) == "DELETING":
         raise HTTPException(status_code=404, detail="Document not found")
 
     storage = get_storage_backend(getattr(doc, "storage_backend", "local"))

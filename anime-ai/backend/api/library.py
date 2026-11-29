@@ -144,8 +144,12 @@ def download_library_file(
 
     current_user = authenticate_user_from_req(token, from_fastapi_req.headers, db)
 
-    # 1. Check Document table owned by this user
-    doc = db.query(Document).filter(Document.id == doc_uuid, Document.user_id == current_user.id).first()
+    # 1. Check Document table owned by this user (exclude files pending deletion)
+    doc = db.query(Document).filter(
+        Document.id == doc_uuid,
+        Document.user_id == current_user.id,
+        Document.deletion_status != "DELETING",
+    ).first()
     if doc:
         storage = get_storage_backend(getattr(doc, "storage_backend", "local"))
         if doc.storage_key and storage.exists(doc.storage_key):
@@ -198,7 +202,11 @@ def get_library_file_thumbnail(
 
     current_user = authenticate_user_from_req(token, from_fastapi_req.headers, db)
 
-    doc = db.query(Document).filter(Document.id == doc_uuid, Document.user_id == current_user.id).first()
+    doc = db.query(Document).filter(
+        Document.id == doc_uuid,
+        Document.user_id == current_user.id,
+        Document.deletion_status != "DELETING",
+    ).first()
     if doc:
         storage = get_storage_backend(getattr(doc, "storage_backend", "local"))
         if doc.storage_key and storage.exists(doc.storage_key):
@@ -357,7 +365,7 @@ async def rename_library_file(
         raise HTTPException(status_code=400, detail="Invalid file ID")
 
     doc = db.query(Document).filter(Document.id == doc_uuid, Document.user_id == current_user.id).first()
-    if not doc:
+    if not doc or getattr(doc, "deletion_status", "ACTIVE") == "DELETING":
         raise HTTPException(status_code=404, detail="File not found")
 
     doc.filename = new_name

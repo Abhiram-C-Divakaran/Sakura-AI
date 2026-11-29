@@ -1,11 +1,9 @@
 import os
-import io
 import tempfile
-import asyncio
-from typing import Optional, Dict, Any
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
 from sqlalchemy.orm import Session
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, BadRequestError, AuthenticationError, PermissionDeniedError
 
 from database.db import get_db
 from database.models import User
@@ -14,6 +12,7 @@ from auth.manager import AuthManager
 router = APIRouter(prefix="/audio", tags=["audio"])
 
 MAX_AUDIO_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB (Whisper upstream hard cap)
+AUDIO_PROVIDER_TIMEOUT_SECONDS = float(os.getenv("AUDIO_TIMEOUT_SECONDS", "30.0"))
 ALLOWED_AUDIO_EXTENSIONS = frozenset({
     ".webm", ".wav", ".mp3", ".m4a", ".ogg", ".mp4", ".flac", ".mpeg", ".mpga"
 })
@@ -29,11 +28,11 @@ async def transcribe_audio(
     """
     Transcribes audio file to text using Groq Whisper (ultra low-latency) or OpenAI Whisper.
     Supports .webm, .wav, .mp3, .m4a, .ogg, .mp4, .flac, .mpeg, .mpga formats (max 25 MB).
+    Separates unconfigured providers (503), invalid client audio (400), and upstream gateway errors (502).
     """
     if not file:
         raise HTTPException(status_code=400, detail="No audio file provided")
 
-    # Sanitize filename strictly against path separators / traversal and allowlist extension
     raw_filename = (file.filename or "recording.webm").replace("\\", "/")
     safe_basename = os.path.basename(raw_filename.strip()) or "recording.webm"
     ext = (os.path.splitext(safe_basename)[1] or ".webm").lower()
@@ -43,7 +42,9 @@ async def transcribe_audio(
             detail=f"Unsupported audio file extension '{ext}'.",
         )
 
-    # Stream upload directly to a bounded temporary file (prevents unbounded RAM DoS)
+    groq_key = (os.getenv("GROQ_API_KEY") or "").strip()
+    openai_key = (os.getenv("OPENAI_API_KEY") or "").strip()
+
     total_bytes = 0
     tmp_path = None
     try:
@@ -64,60 +65,87 @@ async def transcribe_audio(
         if total_bytes == 0:
             raise HTTPException(status_code=400, detail="Empty audio recording received")
 
-        # Priority 1: Groq Whisper (super-fast)
-        groq_key = os.getenv("GROQ_API_KEY")
-        openai_key = os.getenv("OPENAI_API_KEY")
+        if not groq_key and not openai_key:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Voice transcription is unavailable because audio processing models are not configured on this server.",
+            )
 
+        clean_lang = (language or "").strip() or None
+        last_upstream_error: Optional[str] = None
+
+        # Priority 1: Groq Whisper
         if groq_key:
             try:
                 groq_client = AsyncOpenAI(
                     api_key=groq_key,
-                    base_url="https://api.groq.com/openai/v1"
+                    base_url="https://api.groq.com/openai/v1",
+                    timeout=AUDIO_PROVIDER_TIMEOUT_SECONDS,
                 )
                 with open(tmp_path, "rb") as audio_f:
-                    transcription = await groq_client.audio.transcriptions.create(
-                        file=audio_f,
-                        model="whisper-large-v3",
-                        response_format="json",
-                        temperature=0.0
-                    )
-                text = transcription.text if hasattr(transcription, "text") else str(transcription)
-                if text and text.strip():
-                    return {
-                        "status": "success",
-                        "text": text.strip(),
-                        "provider": "groq-whisper-large-v3",
-                        "duration_bytes": total_bytes
+                    kwargs = {
+                        "file": audio_f,
+                        "model": "whisper-large-v3",
+                        "response_format": "json",
+                        "temperature": 0.0,
                     }
-            except Exception as e:
-                print(f"Groq Whisper transcription error: {e}")
+                    if clean_lang:
+                        kwargs["language"] = clean_lang
+                    transcription = await groq_client.audio.transcriptions.create(**kwargs)
+                text = transcription.text if hasattr(transcription, "text") else str(transcription)
+                return {
+                    "status": "success",
+                    "text": (text or "").strip(),
+                    "provider": "groq-whisper-large-v3",
+                    "duration_bytes": total_bytes,
+                }
+            except BadRequestError as e:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid or unreadable audio file format.",
+                ) from e
+            except (AuthenticationError, PermissionDeniedError):
+                last_upstream_error = "Groq audio credentials were rejected."
+            except Exception:
+                last_upstream_error = "Groq transcription service is temporarily unavailable."
 
         # Priority 2: OpenAI Whisper
         if openai_key:
             try:
-                openai_client = AsyncOpenAI(api_key=openai_key)
+                openai_client = AsyncOpenAI(
+                    api_key=openai_key,
+                    timeout=AUDIO_PROVIDER_TIMEOUT_SECONDS,
+                )
                 with open(tmp_path, "rb") as audio_f:
-                    transcription = await openai_client.audio.transcriptions.create(
-                        file=audio_f,
-                        model="whisper-1",
-                        response_format="json",
-                        temperature=0.0
-                    )
-                text = transcription.text if hasattr(transcription, "text") else str(transcription)
-                if text and text.strip():
-                    return {
-                        "status": "success",
-                        "text": text.strip(),
-                        "provider": "openai-whisper-1",
-                        "duration_bytes": total_bytes
+                    kwargs = {
+                        "file": audio_f,
+                        "model": "whisper-1",
+                        "response_format": "json",
+                        "temperature": 0.0,
                     }
-            except Exception as e:
-                print(f"OpenAI Whisper transcription error: {e}")
+                    if clean_lang:
+                        kwargs["language"] = clean_lang
+                    transcription = await openai_client.audio.transcriptions.create(**kwargs)
+                text = transcription.text if hasattr(transcription, "text") else str(transcription)
+                return {
+                    "status": "success",
+                    "text": (text or "").strip(),
+                    "provider": "openai-whisper-1",
+                    "duration_bytes": total_bytes,
+                }
+            except BadRequestError as e:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid or unreadable audio file format.",
+                ) from e
+            except (AuthenticationError, PermissionDeniedError):
+                last_upstream_error = "OpenAI audio credentials were rejected."
+            except Exception:
+                last_upstream_error = "OpenAI transcription service is temporarily unavailable."
 
-        # Honest failure if neither Whisper provider is configured or succeeded
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Voice transcription is unavailable because audio processing models are not configured on this server."
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=last_upstream_error or "Audio transcription provider failed to process the recording.",
         )
 
     finally:

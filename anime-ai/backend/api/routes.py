@@ -83,9 +83,15 @@ class AccountDeleteBody(BaseModel):
     password: str
     confirm: str
 
+class AccountUpdateBody(BaseModel):
+    email: Optional[str] = None
+    current_password: Optional[str] = None
+    new_password: Optional[str] = None
+
 class ChatRequest(BaseModel):
     conversation_id: str
     message: str
+    intent: Optional[str] = None
     intensity: Optional[str] = "medium"
     tools: Optional[List[str]] = []
     attachments: Optional[List[Dict[str, Any]]] = []
@@ -123,6 +129,12 @@ def register(user_data: UserRegister, request: Request, db: Session = Depends(ge
         raise HTTPException(status_code=400, detail="Username already registered")
 
     clean_email = (user_data.email or "").strip().lower() or (clean_username.lower() if "@" in clean_username else None)
+    if clean_email:
+        if "@" not in clean_email or len(clean_email) > 255:
+            raise HTTPException(status_code=400, detail="Valid email address is required.")
+        existing_email = db.query(User).filter(User.email == clean_email).first()
+        if existing_email:
+            raise HTTPException(status_code=400, detail="Email already registered")
     new_user = User(
         username=clean_username,
         email=clean_email,
@@ -137,16 +149,19 @@ def register(user_data: UserRegister, request: Request, db: Session = Depends(ge
 def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     from services.rate_limit import enforce_rate_limit, get_client_ip
     client_ip = get_client_ip(request)
+    clean_ident = (form_data.username or "").strip()
     enforce_rate_limit("auth_login_ip", client_ip, limit=30, window_seconds=900, fail_closed_in_prod=True)
     enforce_rate_limit(
         "auth_login_user",
-        f"{client_ip}:{(form_data.username or '').strip().lower()}",
+        f"{client_ip}:{clean_ident.lower()}",
         limit=15,
         window_seconds=900,
         fail_closed_in_prod=True,
     )
 
-    user = db.query(User).filter(User.username == form_data.username).first()
+    user = db.query(User).filter(
+        (User.username == clean_ident) | (User.email == clean_ident.lower())
+    ).first()
     if not user or not AuthManager.verify_password(form_data.password, user.hashed_password):
         raise HTTPException(status_code=400, detail="Incorrect username or password")
 
@@ -286,6 +301,61 @@ def confirm_password_reset(
     user.hashed_password = AuthManager.hash_password(req_body.new_password)
     db.commit()
     return {"message": "Password updated successfully."}
+
+
+@router.get("/auth/me")
+def get_my_profile(current_user: User = Depends(AuthManager.get_current_user)):
+    """Returns authenticated account profile metadata without sensitive fields."""
+    return {
+        "id": str(current_user.id),
+        "username": current_user.username,
+        "email": current_user.email,
+        "created_at": current_user.created_at.isoformat() if current_user.created_at else None,
+    }
+
+
+@router.patch("/auth/me")
+def update_my_profile(
+    body: AccountUpdateBody,
+    current_user: User = Depends(AuthManager.get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Updates account email and/or password (requires current_password verification)."""
+    updated = False
+    if body.email is not None:
+        clean_email = body.email.strip().lower()
+        existing_email = (current_user.email or "").strip().lower()
+        if clean_email != existing_email:
+            if not body.current_password or not AuthManager.verify_password(body.current_password, current_user.hashed_password):
+                raise HTTPException(status_code=403, detail="Current password verification failed.")
+            if clean_email:
+                if "@" not in clean_email or len(clean_email) > 255:
+                    raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+                conflict = db.query(User).filter(User.email == clean_email, User.id != current_user.id).first()
+                if conflict:
+                    raise HTTPException(status_code=400, detail="Email is already associated with another account.")
+                current_user.email = clean_email
+            else:
+                current_user.email = None
+            updated = True
+
+    if body.new_password is not None:
+        if not body.current_password or not AuthManager.verify_password(body.current_password, current_user.hashed_password):
+            raise HTTPException(status_code=403, detail="Current password verification failed.")
+        AuthManager.validate_password_strength(body.new_password)
+        current_user.hashed_password = AuthManager.hash_password(body.new_password)
+        updated = True
+
+    if updated:
+        db.commit()
+        db.refresh(current_user)
+
+    return {
+        "id": str(current_user.id),
+        "username": current_user.username,
+        "email": current_user.email,
+        "created_at": current_user.created_at.isoformat() if current_user.created_at else None,
+    }
 
 
 @router.get("/auth/me/quotas")
@@ -981,7 +1051,7 @@ def rename_document(document_id: str, req: RenameRequest, current_user: User = D
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid document ID format")
     doc = db.query(Document).filter(Document.id == doc_uuid, Document.user_id == current_user.id).first()
-    if not doc:
+    if not doc or getattr(doc, "deletion_status", None) == "DELETING":
         raise HTTPException(status_code=404, detail="Document not found")
     
     clean_name = req.filename.strip()
@@ -1060,6 +1130,17 @@ async def chat_stream(
     conv = db.query(Conversation).filter(Conversation.id == conv_uuid, Conversation.user_id == current_user.id).first()
     if not conv:
         raise HTTPException(status_code=404, detail="Conversation not found")
+
+    from ml_pipeline import IntentClassifier
+    effective_intent = (req.intent or "").strip() or IntentClassifier().classify(req.message)
+    if llm_router.is_private_intent(effective_intent) and not llm_router.get_ordered_providers(effective_intent):
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Private local model (Ollama) is not configured or unavailable on this server. "
+                "To protect your privacy, this request was not sent to any cloud AI provider."
+            ),
+        )
 
     from services.quotas import enforce_user_quota
     enforce_user_quota(db, current_user.id, "chat")
@@ -1311,6 +1392,13 @@ async def chat_stream(
             return StreamingResponse(coding_stream_generator(), media_type="text/event-stream")
 
     # 6. Create and run standard Agent
+    allow_mocks = (not llm_router.is_private_intent(effective_intent)) and os.getenv("SAKURA_ALLOW_MOCKS", "false").lower() == "true"
+    if not llm_router.get_ordered_providers(effective_intent) and not allow_mocks:
+        raise HTTPException(
+            status_code=503,
+            detail="No AI model provider is configured on this server. Configure GROQ_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, or OLLAMA_BASE_URL.",
+        )
+
     from llm.agent import Agent
     agent = Agent(
         db=db,
@@ -1321,7 +1409,8 @@ async def chat_stream(
         history=history,
         intensity=req.intensity or "medium",
         enabled_tools=req.tools or [],
-        attachments=req.attachments or []
+        attachments=req.attachments or [],
+        explicit_intent=req.intent,
     )
 
     async def token_generator():
@@ -1337,10 +1426,17 @@ async def chat_stream(
                 yield f"data: {json.dumps({'tool_call': chunk['tool_call'], 'status': chunk['status']})}\n\n"
                 continue
 
+            if chunk.get("error") and not token:
+                yield f"data: {json.dumps({'error': chunk['error'], 'provider': provider_used})}\n\n"
+                continue
+
             if token:
                 user_tokens_count[str(current_user.id)] += 1
                 full_response += token
-                yield f"data: {json.dumps({'token': token, 'provider': provider_used})}\n\n"
+                payload_out = {"token": token, "provider": provider_used}
+                if chunk.get("error"):
+                    payload_out["error"] = chunk["error"]
+                yield f"data: {json.dumps(payload_out)}\n\n"
 
         # Save assistant message after stream completes
         from database.db import get_db_context
